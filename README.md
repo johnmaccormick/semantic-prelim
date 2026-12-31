@@ -156,6 +156,16 @@ cd .. # back to root dir
 python -u train_transformer.py --override training.train_steps=1000
 ```
 
+To train using the custom directories from step 3, pass their parent paths:
+
+```bash
+python train_transformer.py --encoded-dir tokenization/my_encodings --artifacts-dir tokenization/my_artifacts
+```
+
+The configured tokenizer type is appended to both paths. Relative paths are
+resolved from the current working directory. Text generation still uses the
+default directories, even if training used custom directories.
+
 By default, the training script uses the config file `configs/tiny_transformer_v1.json`. The output should be similar to the following:
 
 ```text

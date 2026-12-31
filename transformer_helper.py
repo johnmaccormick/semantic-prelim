@@ -10,6 +10,8 @@ import torch
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
+DEFAULT_ENCODED_DIR = PROJECT_ROOT / "tokenization" / "encoded"
+DEFAULT_ARTIFACTS_DIR = PROJECT_ROOT / "tokenization" / "artifacts"
 
 def resolve_device(device_setting: str) -> str:
     """Resolve the device to use for training."""
@@ -21,10 +23,14 @@ def resolve_device(device_setting: str) -> str:
         return "cpu"
     return normalized
 
-def resolve_data_paths(tokenizer_type: str) -> tuple[Path, Path, Path]:
+def resolve_data_paths(
+    tokenizer_type: str,
+    encoded_dir: Path = DEFAULT_ENCODED_DIR,
+    artifacts_dir: Path = DEFAULT_ARTIFACTS_DIR,
+) -> tuple[Path, Path, Path]:
     """Resolve the data paths for the specified tokenizer type."""
-    encoded_dir = PROJECT_ROOT / "tokenization" / "encoded" / tokenizer_type
-    artifacts_dir = PROJECT_ROOT / "tokenization" / "artifacts" / tokenizer_type
+    encoded_dir = encoded_dir / tokenizer_type
+    artifacts_dir = artifacts_dir / tokenizer_type
     ids_bin_path = encoded_dir / "stream_ids.bin"
     meta_path = encoded_dir / "stream_ids_meta.json"
     tokenizer_json_path = artifacts_dir / "tokenizer.json"

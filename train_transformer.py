@@ -12,7 +12,13 @@ from tokenizers import Tokenizer
 from config_utils import create_run_dir, load_config, save_config_copy
 from seed_utils import get_seed, seed_everything
 from student_checks import IncompleteTodoError
-from transformer_helper import load_token_ids, resolve_data_paths, resolve_device
+from transformer_helper import (
+    DEFAULT_ARTIFACTS_DIR,
+    DEFAULT_ENCODED_DIR,
+    load_token_ids,
+    resolve_data_paths,
+    resolve_device,
+)
 from transformer_model import TinyTransformerLM
 from train_transformer_helpers import (
     apply_config_overrides,
@@ -87,6 +93,18 @@ def parse_args() -> argparse.Namespace:
             "--override training.train_steps=500 --override output.create_run_dir=false"
         ),
     )
+    parser.add_argument(
+        "--encoded-dir",
+        type=Path,
+        default=DEFAULT_ENCODED_DIR,
+        help="Parent directory containing encoded streams by tokenizer type.",
+    )
+    parser.add_argument(
+        "--artifacts-dir",
+        type=Path,
+        default=DEFAULT_ARTIFACTS_DIR,
+        help="Parent directory containing tokenizer artifacts by type.",
+    )
     return parser.parse_args()
 
 
@@ -107,7 +125,10 @@ def load_training_context(args: argparse.Namespace) -> dict[str, object]:
         save_config_copy(config, run_dir)
 
     ids_bin_path, meta_path, tokenizer_json_path = resolve_data_paths(
-        settings.tokenizer_type)    
+        settings.tokenizer_type,
+        encoded_dir=args.encoded_dir,
+        artifacts_dir=args.artifacts_dir,
+    )
     token_ids = load_token_ids(ids_bin_path, meta_path)
     metadata = json.loads(meta_path.read_text(encoding="utf-8"))
     vocab_size = int(metadata["vocab_size"])
