@@ -30,7 +30,7 @@ from seed_utils import make_rng
 
 # Constants
 CSV_DIR = os.path.join(os.path.dirname(__file__), 'item_metadata')
-CSV_FILENAME = 'items-10.csv'
+CSV_FILENAME = 'items-10x4.csv'
 OUTPUT_DIR = os.path.join(os.path.dirname(__file__), 'data')
 OUTPUT_FILENAME = 'stream.txt'
 SEED = 1234

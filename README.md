@@ -60,6 +60,16 @@ The remainder of this document leads you through the toolchain for building the 
 
 ## Tool chain for fact-learning transformers
 
+On Windows, with the project dependencies installed in the active Python environment,
+you can run the first three steps together from the project root:
+
+```powershell
+.\build_token_ids.ps1
+```
+
+This regenerates `data/stream.txt` and overwrites the `simple_words` tokenizer
+artifacts and encoded token IDs. It stops if any step fails.
+
 ### 1. Create the training stream/knowledge base
 
 ```bash
