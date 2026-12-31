@@ -5,11 +5,10 @@ The tokenizer can be created in one of two modes: bpe or simple_words.
 
 import argparse
 import re
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from tokenizers import Regex, Tokenizer, decoders, models, pre_tokenizers, trainers
-
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
