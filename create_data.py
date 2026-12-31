@@ -12,6 +12,12 @@ The coin is circular.
 The book is paper.  
 The coin is metal.
 
+Optionally, the datastream may include negative statements such as:
+
+The coin isn't rectangular.
+The book isn't silver.
+The coin isn't paper.
+
 The intention is that the stream of sentences will be used as a training stream
 for a transformer model, after suitable tokenization.
 """
@@ -60,6 +66,11 @@ def parse_args() -> argparse.Namespace:
         help=f"Random number seed. Default: {SEED}",
     )
     parser.add_argument(
+        "-N", "--include-negatives",
+        action="store_true",
+        help="Include negative statements in the output stream.",
+    )
+    parser.add_argument(
         "-n", "--stream-byte-target",
         type=int,
         default=STREAM_BYTE_TARGET,
@@ -68,20 +79,45 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+
+
+def negate_attribute_value(attribute_value_lists, attribute, attr_value, rng) -> str:
+    """Negate an attribute value by randomly selecting a different value for the same attribute."""
+    possible_values = attribute_value_lists[attribute]
+    assert attr_value in possible_values, f"Attribute value '{attr_value}' not found in possible values for attribute '{attribute}'"
+    assert len(possible_values) > 1, f"Cannot negate attribute '{attribute}' with only one possible value"
+    while True:
+        new_value = rng.choice(possible_values)
+        if new_value != attr_value:
+            return new_value
+
+
 def main() -> None:
     args = parse_args()
 
     # Read the CSV file
     csv_path = os.path.join(args.csv_dir, args.csv_filename)
-    items = []
 
     with open(csv_path, 'r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
-        for row in reader:
-            items.append(row)
+        items = list(reader)
+        # get unique attribute values in each column
+        attribute_values = {key: set() for key in items[0]}
+        for item in items:
+            for key, value in item.items():
+                attribute_values[key].add(value)
+    
+    print(f"Unique values in each column:\n{attribute_values}")
+    print(f"Items read from CSV:\n{items}")
+
+    attribute_value_lists = {}
+    for key, values in attribute_values.items():
+        # Convert sets to lists for random selection, sort for reproducibility
+        attribute_value_lists[key] = sorted(values)  
 
     # Attributes to randomly select from (excluding 'object')
-    attributes = ['shape', 'color', 'material', 'size']
+    attributes = [item for item in items[0] if item != 'object']
+    print(f"Attributes available for selection: {attributes}")
 
     # Generate stream of sentences
     stream = []
@@ -92,9 +128,16 @@ def main() -> None:
         # Pick a random item and attribute
         item = rng.choice(items)
         attribute = rng.choice(attributes)
+        attr_value = item[attribute]
+        negate = rng.choice([True, False]) if args.include_negatives else False
+        if negate:
+            attr_value = negate_attribute_value(attribute_value_lists, attribute, attr_value, rng)
+            verb = "isn't"
+        else:
+            verb = "is" 
 
         # Create sentence: "The {object} is {attribute_value}."
-        sentence = f"The {item['object']} is {item[attribute]}."
+        sentence = f"The {item['object']} {verb} {attr_value}."
 
         stream.append(sentence)
         stream_length += len(sentence) + 1  # +1 for newline
