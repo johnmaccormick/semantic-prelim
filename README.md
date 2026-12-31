@@ -133,6 +133,18 @@ Wrote: project-root\tokenization\encoded\simple_words\sanity_check.txt
 
 The encoded token IDs are saved in the `stream_ids.bin` file, along with metadata in `stream_ids_meta.json` and a sanity check in `sanity_check.txt`. The `stream_ids.bin` file is stored in a binary format. It is easy for a PyTorch model to import but we cannot easily inspect directly. However, you should examine the other two files to understand their content.
 
+To use different parent directories for tokenizer artifacts and encoded output,
+pass `--artifacts-dir` and `--output-dir`. For example, from `tokenization/`:
+
+```bash
+python train_tokenizer.py --tokenizer-type simple_words --artifacts-dir my_artifacts
+python encode_stream_ids.py --tokenizer-type simple_words --artifacts-dir my_artifacts --output-dir my_encodings
+```
+
+Both commands use a tokenizer-type subdirectory (such as `simple_words`) inside
+the specified parent directory. Relative paths are resolved from the current
+working directory.
+
 ### 4. Train a model on the token IDs
 
 **Before training the model, ensure that all TODOs in `transformer_model.py` and `train_transformer.py`have been completed.**

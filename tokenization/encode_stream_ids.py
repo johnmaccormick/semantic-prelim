@@ -22,6 +22,18 @@ def parse_args() -> argparse.Namespace:
         default="simple_words",
         help="Tokenizer mode to load and encode with.",
     )
+    parser.add_argument(
+        "-a", "--artifacts-dir",
+        type=Path,
+        default=PROJECT_ROOT / "tokenization" / "artifacts",
+        help="Parent directory containing tokenizer artifacts by type.",
+    )
+    parser.add_argument(
+        "-o", "--output-dir",
+        type=Path,
+        default=PROJECT_ROOT / "tokenization" / "encoded",
+        help="Parent directory for encoded outputs by tokenizer type.",
+    )
     return parser.parse_args()
 
 
@@ -33,10 +45,8 @@ def choose_dtype(vocab_size: int) -> tuple[str, str]:
 
 def main() -> None:
     args = parse_args()
-    tokenizer_path = (
-        PROJECT_ROOT / "tokenization" / "artifacts" / args.tokenizer_type / "tokenizer.json"
-    )
-    output_dir = PROJECT_ROOT / "tokenization" / "encoded" / args.tokenizer_type
+    tokenizer_path = args.artifacts_dir / args.tokenizer_type / "tokenizer.json"
+    output_dir = args.output_dir / args.tokenizer_type
     output_bin_path = output_dir / "stream_ids.bin"
     output_meta_path = output_dir / "stream_ids_meta.json"
     sanity_report_path = output_dir / "sanity_check.txt"

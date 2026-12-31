@@ -72,7 +72,7 @@ Thumbs.db
 
 # project-specific
 data/
-tokenization/artifacts/
-tokenization/encoded/
+tokenization/artifacts*/
+tokenization/encoded*/
 runs/
 .commit_msg_proposed
