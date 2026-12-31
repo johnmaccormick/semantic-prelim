@@ -3,22 +3,16 @@ Train a tiny causal decoder transformer using a JSON config file.
 """
 
 import argparse
+import hashlib
 import json
-from pathlib import Path
 
 import torch
 from tokenizers import Tokenizer
 
-from config_utils import create_run_dir, load_config, save_config_copy
+from config_utils import add_experiment_argument, load_config, new_run_id, save_config_copy
 from seed_utils import get_seed, seed_everything
 from student_checks import IncompleteTodoError
-from transformer_helper import (
-    DEFAULT_ARTIFACTS_DIR,
-    DEFAULT_ENCODED_DIR,
-    load_token_ids,
-    resolve_data_paths,
-    resolve_device,
-)
+from transformer_helper import load_token_ids, resolve_data_paths, resolve_device
 from transformer_model import TinyTransformerLM
 from train_transformer_helpers import (
     apply_config_overrides,
@@ -29,10 +23,6 @@ from train_transformer_helpers import (
     save_generated_text,
     save_loss_history,
 )
-
-
-PROJECT_ROOT = Path(__file__).resolve().parent
-DEFAULT_CONFIG_PATH = PROJECT_ROOT / "configs" / "tiny_transformer_v1.json"
 
 
 def get_batch(
@@ -78,11 +68,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Train a tiny causal decoder transformer using a JSON config file."
     )
-    parser.add_argument(
-        "-c", "--config",
-        default=str(DEFAULT_CONFIG_PATH),
-        help=f"Path to experiment config JSON.Default: {DEFAULT_CONFIG_PATH}",
-    )
+    add_experiment_argument(parser)
     parser.add_argument(
         "-O", "--override",
         action="append",
@@ -90,27 +76,17 @@ def parse_args() -> argparse.Namespace:
         metavar="KEY=VALUE",
         help=(
             "Override config values using dotted keys (repeatable), for example "
-            "--override training.train_steps=500 --override output.create_run_dir=false"
+            "--override training.train_steps=500 --override output.save_model=false"
         ),
-    )
-    parser.add_argument(
-        "--encoded-dir",
-        type=Path,
-        default=DEFAULT_ENCODED_DIR,
-        help="Parent directory containing encoded streams by tokenizer type.",
-    )
-    parser.add_argument(
-        "--artifacts-dir",
-        type=Path,
-        default=DEFAULT_ARTIFACTS_DIR,
-        help="Parent directory containing tokenizer artifacts by type.",
     )
     return parser.parse_args()
 
 
 def load_training_context(args: argparse.Namespace) -> dict[str, object]:
     """Load the training context from the command line arguments."""
-    config = load_config(args.config)
+    experiment_dir = args.experiment_dir.resolve()
+    config_path = experiment_dir / "config.json"
+    config = load_config(config_path)
     applied_overrides = apply_config_overrides(config, args.override)
 
     seed = int(config.get("seed", get_seed()))
@@ -119,20 +95,19 @@ def load_training_context(args: argparse.Namespace) -> dict[str, object]:
     device = resolve_device(str(config.get("device", "auto")))
     settings = load_experiment_settings(config, device=device)
 
-    run_dir: Path | None = None
-    if settings.output.create_run_dir:
-        run_dir = create_run_dir(config)
-        save_config_copy(config, run_dir)
-
-    ids_bin_path, meta_path, tokenizer_json_path = resolve_data_paths(
-        settings.tokenizer_type,
-        encoded_dir=args.encoded_dir,
-        artifacts_dir=args.artifacts_dir,
-    )
+    ids_bin_path, meta_path, tokenizer_json_path = resolve_data_paths(experiment_dir)
     token_ids = load_token_ids(ids_bin_path, meta_path)
     metadata = json.loads(meta_path.read_text(encoding="utf-8"))
     vocab_size = int(metadata["vocab_size"])
     tokenizer = Tokenizer.from_file(str(tokenizer_json_path))
+    if metadata["tokenizer_type"] != settings.tokenizer_type:
+        raise ValueError("Encoded tokenizer type does not match the experiment configuration.")
+    if tokenizer.get_vocab_size() != vocab_size:
+        raise ValueError("Tokenizer vocabulary size does not match the encoded metadata.")
+    if hashlib.sha256(tokenizer_json_path.read_bytes()).hexdigest() != metadata["tokenizer_sha256"]:
+        raise ValueError("Tokenizer has changed since the stream was encoded; encode it again.")
+    if hashlib.sha256((experiment_dir / "stream.txt").read_bytes()).hexdigest() != metadata["input_sha256"]:
+        raise ValueError("Training stream has changed since encoding; encode it again.")
 
     if len(token_ids) <= settings.model.block_size + 1:
         raise ValueError(
@@ -165,7 +140,9 @@ def load_training_context(args: argparse.Namespace) -> dict[str, object]:
     return {
         "config": config,
         "applied_overrides": applied_overrides,
-        "run_dir": run_dir,
+        "experiment_dir": experiment_dir,
+        "config_path": config_path,
+        "run_id": new_run_id(),
         "settings": settings,
         "token_ids": token_ids,
         "tokenizer": tokenizer,
@@ -185,8 +162,8 @@ def print_training_summary(context: dict[str, object]) -> None:
         print("Applied overrides:")
         for key_path, value in context["applied_overrides"]:
             print(f"  {key_path}={value}")
-    if context["run_dir"] is not None:
-        print(f"Run directory: {context['run_dir']}")
+    print(f"Experiment directory: {context['experiment_dir']}")
+    print(f"Run ID: {context['run_id']}")
     print(f"Device: {settings.device}")
     print(f"Seed: {settings.seed}")
     print(f"Tokenizer type: {settings.tokenizer_type}")
@@ -274,19 +251,16 @@ def save_run_outputs(
     config = context["config"]
     model = context["model"]
     optimizer = context["optimizer"]
-    run_dir = context["run_dir"]
+    experiment_dir = context["experiment_dir"]
+    run_id = context["run_id"]
     vocab_size = context["vocab_size"]
 
-    if settings.output.model_path is not None:
-        checkpoint_path = Path(settings.output.model_path)
-    elif run_dir is not None:
-        checkpoint_path = run_dir / settings.output.model_file_name
-    else:
-        checkpoint_path = PROJECT_ROOT / settings.output.model_file_name
+    checkpoint_path = experiment_dir / f"model-{run_id}.pt"
+    save_config_copy(config, experiment_dir / f"config-{run_id}.json")
 
-    if run_dir is not None and settings.output.save_generated_text:
+    if settings.output.save_generated_text:
         save_generated_text(
-            output_path=run_dir / "generated.txt",
+            output_path=experiment_dir / f"generated-{run_id}.txt",
             checkpoint_path=checkpoint_path,
             device=settings.device,
             tokenizer_type=settings.tokenizer_type,
@@ -294,8 +268,8 @@ def save_run_outputs(
             generated_text=generated_text,
         )
 
-    if run_dir is not None and settings.output.save_loss_history:
-        save_loss_history(run_dir / "loss_history.csv", loss_points)
+    if settings.output.save_loss_history:
+        save_loss_history(experiment_dir / f"loss_history-{run_id}.csv", loss_points)
 
     if settings.output.save_model:
         save_checkpoint(
@@ -307,6 +281,8 @@ def save_run_outputs(
             vocab_size=vocab_size,
             train_steps=settings.training.train_steps,
             final_loss=last_loss_value,
+            tokenizer=context["tokenizer"],
+            token_ids=context["token_ids"],
         )
         print(f"Saved model checkpoint: {checkpoint_path}")
 
@@ -320,7 +296,6 @@ def main() -> None:
     # -- `tokenizer`, which is used for tokenizing the input text;
     # -- `optimizer`, which is used to update the model parameters;
     context = load_training_context(args)
-    context["config_path"] = args.config
 
     print_training_summary(context)
 

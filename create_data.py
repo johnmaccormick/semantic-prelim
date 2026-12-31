@@ -24,46 +24,22 @@ for a transformer model, after suitable tokenization.
 
 import argparse
 import csv
-import os
-
 from seed_utils import make_rng
+from config_utils import add_experiment_argument, load_config
 
 # Constants
-CSV_DIR = os.path.join(os.path.dirname(__file__), 'item_metadata')
-CSV_FILENAME = 'items-10x4.csv'
-OUTPUT_DIR = os.path.join(os.path.dirname(__file__), 'data')
 OUTPUT_FILENAME = 'stream.txt'
-SEED = 1234
 STREAM_BYTE_TARGET = 1024  # 1 KiB
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create a data stream for training.")
-    parser.add_argument(
-        "-d", "--csv-dir",
-        default=CSV_DIR,
-        help=f"Directory containing the input CSV file. Default: {CSV_DIR}",
-    )
-    parser.add_argument(
-        "-f", "--csv-filename",
-        default=CSV_FILENAME,
-        help=f"Name of the input CSV file. Default: {CSV_FILENAME}",
-    )
-    parser.add_argument(
-        "-o", "--output-dir",
-        default=OUTPUT_DIR,
-        help=f"Directory to write the output stream file. Default: {OUTPUT_DIR}",
-    )
-    parser.add_argument(
-        "-O", "--output-filename",
-        default=OUTPUT_FILENAME,
-        help=f"Name of the output stream file. Default: {OUTPUT_FILENAME}",
-    )
+    add_experiment_argument(parser)
     parser.add_argument(
         "-s", "--seed",
         type=int,
-        default=SEED,
-        help=f"Random number seed. Default: {SEED}",
+        default=None,
+        help="Random number seed. Defaults to the experiment configuration.",
     )
     parser.add_argument(
         "-N", "--include-negatives",
@@ -94,10 +70,15 @@ def negate_attribute_value(attribute_value_lists, attribute, attr_value, rng) ->
 
 def main() -> None:
     args = parse_args()
+    experiment_dir = args.experiment_dir.resolve()
+    config = load_config(experiment_dir / "config.json")
+    csv_setting = config.get("data", {}).get("csv_path")
+    if not isinstance(csv_setting, str) or not csv_setting:
+        raise ValueError("Experiment config must specify data.csv_path.")
+    csv_path = (experiment_dir / csv_setting).resolve()
+    seed = args.seed if args.seed is not None else int(config.get("seed", 1234))
 
     # Read the CSV file
-    csv_path = os.path.join(args.csv_dir, args.csv_filename)
-
     with open(csv_path, 'r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
         items = list(reader)
@@ -122,7 +103,7 @@ def main() -> None:
     # Generate stream of sentences
     stream = []
     stream_length = 0
-    rng = make_rng(args.seed)
+    rng = make_rng(seed)
 
     while stream_length < args.stream_byte_target:
         # Pick a random item and attribute
@@ -143,15 +124,13 @@ def main() -> None:
         stream_length += len(sentence) + 1  # +1 for newline
 
     # Write to file
-    os.makedirs(args.output_dir, exist_ok=True)
-
-    output_path = os.path.join(args.output_dir, args.output_filename)
+    output_path = experiment_dir / OUTPUT_FILENAME
     with open(output_path, 'w', newline='\n', encoding='utf-8') as f:
         for sentence in stream:
             f.write(sentence + '\n')
 
     print(f"Generated stream with {len(stream)} sentences and {stream_length} bytes")
-    print(f"Seed: {args.seed}")
+    print(f"Seed: {seed}")
     print(f"Saved to {output_path}")
 
 

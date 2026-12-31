@@ -9,10 +9,6 @@ from pathlib import Path
 import torch
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-DEFAULT_ENCODED_DIR = PROJECT_ROOT / "tokenization" / "encoded"
-DEFAULT_ARTIFACTS_DIR = PROJECT_ROOT / "tokenization" / "artifacts"
-
 def resolve_device(device_setting: str) -> str:
     """Resolve the device to use for training."""
     normalized = device_setting.strip().lower()
@@ -24,16 +20,12 @@ def resolve_device(device_setting: str) -> str:
     return normalized
 
 def resolve_data_paths(
-    tokenizer_type: str,
-    encoded_dir: Path = DEFAULT_ENCODED_DIR,
-    artifacts_dir: Path = DEFAULT_ARTIFACTS_DIR,
+    experiment_dir: Path,
 ) -> tuple[Path, Path, Path]:
-    """Resolve the data paths for the specified tokenizer type."""
-    encoded_dir = encoded_dir / tokenizer_type
-    artifacts_dir = artifacts_dir / tokenizer_type
-    ids_bin_path = encoded_dir / "stream_ids.bin"
-    meta_path = encoded_dir / "stream_ids_meta.json"
-    tokenizer_json_path = artifacts_dir / "tokenizer.json"
+    """Resolve the flat data paths for an experiment."""
+    ids_bin_path = experiment_dir / "stream_ids.bin"
+    meta_path = experiment_dir / "stream_ids_meta.json"
+    tokenizer_json_path = experiment_dir / "tokenizer.json"
     return ids_bin_path, meta_path, tokenizer_json_path
 
 
@@ -60,22 +52,13 @@ def load_token_ids(ids_path: Path, meta_path: Path) -> torch.Tensor:
     return torch.tensor(arr, dtype=torch.long)
 
 
-def find_latest_checkpoint(runs_dir: Path, model_file_name: str) -> Path:
-    """Find the latest checkpoint in the runs directory."""
-    if not runs_dir.exists():
+def find_latest_checkpoint(experiment_dir: Path) -> Path:
+    """Find the latest timestamped checkpoint in an experiment directory."""
+    if not experiment_dir.exists():
         raise FileNotFoundError(
-            f"Runs directory not found: {runs_dir}. Provide --checkpoint explicitly."
+            f"Experiment directory not found: {experiment_dir}."
         )
-
-    run_dirs = [path for path in runs_dir.iterdir() if path.is_dir()]
-    run_dirs.sort(key=lambda path: path.stat().st_mtime, reverse=True)
-
-    for run_dir in run_dirs:
-        candidate = run_dir / model_file_name
-        if candidate.exists():
-            return candidate
-
-    raise FileNotFoundError(
-        f"No checkpoint named '{model_file_name}' found under {runs_dir}. "
-        "Provide --checkpoint explicitly."
-    )
+    checkpoints = sorted(experiment_dir.glob("model-*.pt"))
+    if not checkpoints:
+        raise FileNotFoundError(f"No model checkpoint found in {experiment_dir}.")
+    return checkpoints[-1]

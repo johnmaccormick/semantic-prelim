@@ -10,146 +10,120 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-STREAM_PATH = ROOT / "data" / "stream.txt"
-TRAIN_SCRIPT = ROOT / "tokenization" / "train_tokenizer.py"
-ENCODE_SCRIPT = ROOT / "tokenization" / "encode_stream_ids.py"
-GEN_SCRIPT = ROOT / "create_data.py"
 
 
-def run_python(script: Path, *args: str, seed: int = 1234) -> subprocess.CompletedProcess:
+def run_script(script: str, *args: str, cwd: Path = ROOT, check: bool = True):
     env = os.environ.copy()
-    env["PROJECT_SEED"] = str(seed)
+    env["OMP_NUM_THREADS"] = "1"
+    env["MKL_NUM_THREADS"] = "1"
     return subprocess.run(
-        [sys.executable, str(script), *args],
-        cwd=str(ROOT),
-        env=env,
-        text=True,
-        capture_output=True,
-        check=True,
+        [sys.executable, str(ROOT / script), *args],
+        cwd=cwd, env=env, text=True, capture_output=True, check=check,
     )
 
 
-def sha256_of(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def make_experiment(root: Path, name: str, csv_name: str, tokenizer_type: str = "simple_words") -> Path:
+    experiment = root / name
+    experiment.mkdir()
+    config = json.loads((ROOT / "data" / "default-expt" / "config.json").read_text(encoding="utf-8"))
+    config["experiment_name"] = name
+    config["data"]["csv_path"] = str(ROOT / "item_metadata" / csv_name)
+    config["tokenizer_type"] = tokenizer_type
+    config["model"].update(block_size=4, n_layers=1, n_heads=1, n_embd=8)
+    config["training"].update(train_steps=1, batch_size=1)
+    config["generation"]["max_new_tokens"] = 1
+    config["device"] = "cpu"
+    (experiment / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    return experiment
 
 
 class TokenizationPipelineTests(unittest.TestCase):
-    def test_encode_stream_with_custom_directories(self) -> None:
+    def test_example_configurations_reference_existing_csvs(self) -> None:
+        for name in ("default-expt", "expt1-10x4", "expt2-3x2"):
+            with self.subTest(name=name):
+                experiment = ROOT / "data" / name
+                config = json.loads((experiment / "config.json").read_text(encoding="utf-8"))
+                self.assertTrue((experiment / config["data"]["csv_path"]).is_file())
+
+    def test_two_flat_experiments_and_tokenizer_modes(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
-            (root / "data").mkdir()
-            (root / "tokenization").mkdir()
-            (root / "data" / "stream.txt").write_text(
-                "The coin is circular.\nThe book is blue.\n", encoding="utf-8"
-            )
-            train_script = root / "tokenization" / "train_tokenizer.py"
-            encode_script = root / "tokenization" / "encode_stream_ids.py"
-            shutil.copyfile(TRAIN_SCRIPT, train_script)
-            shutil.copyfile(ENCODE_SCRIPT, encode_script)
-
-            for mode in ("bpe", "simple_words"):
+            for name, csv_name, mode in (
+                ("expt one", "items-10x4.csv", "simple_words"),
+                ("expt two", "items-3x2.csv", "bpe"),
+            ):
                 with self.subTest(mode=mode):
-                    artifacts_dir = Path("custom artifacts")
-                    encodings_dir = Path("custom encodings")
-                    if mode == "bpe":
-                        artifacts_dir = root / artifacts_dir
-                        encodings_dir = root / encodings_dir
-                    subprocess.run(
-                        [sys.executable, str(train_script), "-t", mode, "-a", str(artifacts_dir)],
-                        cwd=root, capture_output=True, text=True, check=True,
-                    )
-                    subprocess.run(
-                        [
-                            sys.executable, str(encode_script), "-t", mode,
-                            "--artifacts-dir", str(artifacts_dir),
-                            "--output-dir", str(encodings_dir),
-                        ],
-                        cwd=root, capture_output=True, text=True, check=True,
-                    )
-                    output_dir = root / "custom encodings" / mode
-                    metadata = json.loads(
-                        (output_dir / "stream_ids_meta.json").read_text(encoding="utf-8")
-                    )
-                    self.assertEqual(
-                        Path(metadata["tokenizer_path"]),
-                        artifacts_dir / mode / "tokenizer.json",
-                    )
-                    self.assertEqual(
-                        Path(metadata["output_bin_path"]),
-                        encodings_dir / mode / "stream_ids.bin",
-                    )
-                    self.assertGreater(metadata["token_count"], 0)
-                    self.assertEqual(
-                        (output_dir / "stream_ids.bin").stat().st_size,
-                        metadata["total_bytes"],
-                    )
+                    experiment = make_experiment(root, name, csv_name, mode)
+                    for script in ("create_data.py", "train_tokenizer.py", "encode_stream_ids.py"):
+                        run_script(script, "--experiment-dir", name, cwd=root)
+                    stream = experiment / "stream.txt"
+                    digest = hashlib.sha256(stream.read_bytes()).hexdigest()
+                    run_script("create_data.py", "--experiment-dir", name, cwd=root)
+                    self.assertEqual(digest, hashlib.sha256(stream.read_bytes()).hexdigest())
+                    self.assertNotIn(b"\r", stream.read_bytes())
+                    meta = json.loads((experiment / "stream_ids_meta.json").read_text(encoding="utf-8"))
+                    self.assertEqual(meta["tokenizer_type"], mode)
+                    self.assertEqual((experiment / "stream_ids.bin").stat().st_size, meta["total_bytes"])
+                    self.assertGreater(meta["token_count"], 0)
                     self.assertIn(
                         "full_stream_exact_match: True",
-                        (output_dir / "sanity_check.txt").read_text(encoding="utf-8"),
+                        (experiment / "sanity_check.txt").read_text(encoding="utf-8"),
                     )
+                    self.assertFalse(any(path.is_dir() for path in experiment.iterdir()))
 
-            subprocess.run(
-                [sys.executable, str(train_script)], cwd=root,
-                capture_output=True, text=True, check=True,
-            )
-            subprocess.run(
-                [sys.executable, str(encode_script)], cwd=root,
-                capture_output=True, text=True, check=True,
-            )
-            self.assertTrue(
-                (root / "tokenization" / "encoded" / "simple_words" / "stream_ids.bin").exists()
-            )
+    def test_default_experiment_is_relative_to_project_not_cwd(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            project = root / "project"
+            project.mkdir()
+            experiment = project / "data" / "default-expt"
+            experiment.mkdir(parents=True)
+            for name in ("config_utils.py", "seed_utils.py", "create_data.py",
+                         "train_tokenizer.py", "encode_stream_ids.py"):
+                shutil.copyfile(ROOT / name, project / name)
+            config = json.loads((ROOT / "data" / "default-expt" / "config.json").read_text(encoding="utf-8"))
+            config["data"]["csv_path"] = str(ROOT / "item_metadata" / "items-10x4.csv")
+            (experiment / "config.json").write_text(json.dumps(config), encoding="utf-8")
+            for script in ("create_data.py", "train_tokenizer.py", "encode_stream_ids.py"):
+                subprocess.run(
+                    [sys.executable, str(project / script)],
+                    cwd=root, text=True, capture_output=True, check=True,
+                )
+            self.assertTrue((experiment / "stream_ids.bin").exists())
 
+    def test_missing_configured_input_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            experiment = make_experiment(Path(temp_dir), "experiment", "missing.csv")
+            result = run_script("create_data.py", "--experiment-dir", str(experiment), check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("missing.csv", result.stderr)
+            self.assertFalse((experiment / "stream.txt").exists())
+
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 is unavailable")
+    def test_powershell_wrapper_uses_selected_experiment(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            experiment = make_experiment(root, "experiment with spaces", "items-3x2.csv")
+            env = os.environ.copy()
+            env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
+            subprocess.run(
+                [
+                    "pwsh", "-NoProfile", "-File", str(ROOT / "build_token_ids.ps1"),
+                    "-ExperimentDir", str(experiment),
+                ],
+                cwd=root, env=env, text=True, capture_output=True, check=True,
+            )
+            self.assertTrue((experiment / "stream_ids.bin").is_file())
             missing = subprocess.run(
                 [
-                    sys.executable, str(encode_script), "-a", "missing artifacts",
-                    "-o", "missing output",
+                    "pwsh", "-NoProfile", "-File", str(ROOT / "build_token_ids.ps1"),
+                    "-ExperimentDir", str(root / "missing"),
                 ],
-                cwd=root, capture_output=True, text=True,
+                cwd=root, env=env, text=True, capture_output=True,
             )
             self.assertNotEqual(missing.returncode, 0)
-            self.assertIn("Tokenizer file not found", missing.stderr)
-            self.assertFalse((root / "missing output").exists())
-
-    def test_generate_stream_is_reproducible_and_lf_only(self) -> None:
-        run_python(GEN_SCRIPT, seed=42)
-        first_hash = sha256_of(STREAM_PATH)
-
-        run_python(GEN_SCRIPT, seed=42)
-        second_hash = sha256_of(STREAM_PATH)
-
-        self.assertEqual(first_hash, second_hash)
-        data = STREAM_PATH.read_bytes()
-        self.assertNotIn(b"\r", data)
-
-
-    def test_train_tokenizer_bpe_and_simple_words(self) -> None:
-        run_python(TRAIN_SCRIPT, "--tokenizer-type", "bpe", seed=42)
-        run_python(TRAIN_SCRIPT, "--tokenizer-type", "simple_words", seed=42)
-
-        self.assertTrue((ROOT / "tokenization" / "artifacts" / "bpe" / "tokenizer.json").exists())
-        self.assertTrue((ROOT / "tokenization" / "artifacts" / "bpe" / "merges.txt").exists())
-        self.assertTrue((ROOT / "tokenization" / "artifacts" / "simple_words" / "tokenizer.json").exists())
-
-
-    def test_encode_stream_outputs_for_both_modes(self) -> None:
-        run_python(ENCODE_SCRIPT, "--tokenizer-type", "bpe", seed=42)
-        run_python(ENCODE_SCRIPT, "--tokenizer-type", "simple_words", seed=42)
-
-        for mode in ("bpe", "simple_words"):
-            output_dir = ROOT / "tokenization" / "encoded" / mode
-            self.assertTrue((output_dir / "stream_ids.bin").exists())
-
-            meta_path = output_dir / "stream_ids_meta.json"
-            sanity_path = output_dir / "sanity_check.txt"
-
-            metadata = json.loads(meta_path.read_text(encoding="utf-8"))
-            self.assertEqual(metadata["tokenizer_type"], mode)
-            self.assertGreater(metadata["token_count"], 0)
-            self.assertGreater(metadata["total_bytes"], 0)
-
-            sanity = sanity_path.read_text(encoding="utf-8")
-            self.assertIn("full_stream_exact_match: True", sanity)
+            self.assertIn("Failed to create the training stream", missing.stderr)
+            self.assertNotIn("Tokenizer trained", missing.stdout)
 
 
 if __name__ == "__main__":

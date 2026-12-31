@@ -274,41 +274,29 @@ class FindLatestCheckpointTests(unittest.TestCase):
     def test_finds_most_recent_run(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             runs = Path(tmp_str)
-            old = runs / "2026-01-01-run_a"
-            new = runs / "2026-06-01-run_b"
-            old.mkdir()
-            new.mkdir()
-            # Touch new after old so mtime is later
-            (old / "model.pt").write_bytes(b"old")
-            import time; time.sleep(0.01)
-            (new / "model.pt").write_bytes(b"new")
-
-            result = find_latest_checkpoint(runs, "model.pt")
-            self.assertEqual(result, new / "model.pt")
+            old = runs / "model-2026-01-01-run_a.pt"
+            new = runs / "model-2026-06-01-run_b.pt"
+            old.write_bytes(b"old")
+            new.write_bytes(b"new")
+            self.assertEqual(find_latest_checkpoint(runs), new)
 
     def test_raises_if_no_runs_dir(self) -> None:
         with self.assertRaises(FileNotFoundError):
-            find_latest_checkpoint(Path("/nonexistent/runs"), "model.pt")
+            find_latest_checkpoint(Path("/nonexistent/runs"))
 
     def test_raises_if_no_checkpoint_found(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             runs = Path(tmp_str)
-            (runs / "some_run").mkdir()
             with self.assertRaises(FileNotFoundError):
-                find_latest_checkpoint(runs, "model.pt")
+                find_latest_checkpoint(runs)
 
     def test_skips_runs_without_checkpoint(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             runs = Path(tmp_str)
-            empty = runs / "2026-01-01-empty"
-            has_ckpt = runs / "2026-01-02-has_ckpt"
-            empty.mkdir()
-            import time; time.sleep(0.01)
-            has_ckpt.mkdir()
-            (has_ckpt / "model.pt").write_bytes(b"ckpt")
-
-            result = find_latest_checkpoint(runs, "model.pt")
-            self.assertEqual(result, has_ckpt / "model.pt")
+            (runs / "config-2026-01-02.json").write_text("{}")
+            checkpoint = runs / "model-2026-01-01.pt"
+            checkpoint.write_bytes(b"ckpt")
+            self.assertEqual(find_latest_checkpoint(runs), checkpoint)
 
 
 # ---------------------------------------------------------------------------
@@ -316,16 +304,12 @@ class FindLatestCheckpointTests(unittest.TestCase):
 # ---------------------------------------------------------------------------
 class ResolveDataPathsTests(unittest.TestCase):
     def test_returns_three_paths(self) -> None:
-        ids_path, meta_path, tokenizer_path = resolve_data_paths("simple_words")
-        self.assertIsInstance(ids_path, Path)
-        self.assertIsInstance(meta_path, Path)
-        self.assertIsInstance(tokenizer_path, Path)
-
-    def test_paths_contain_tokenizer_type(self) -> None:
-        ids_path, meta_path, tokenizer_path = resolve_data_paths("bpe")
-        self.assertIn("bpe", str(ids_path))
-        self.assertIn("bpe", str(meta_path))
-        self.assertIn("bpe", str(tokenizer_path))
+        experiment = Path("experiment")
+        self.assertEqual(
+            resolve_data_paths(experiment),
+            (experiment / "stream_ids.bin", experiment / "stream_ids_meta.json",
+             experiment / "tokenizer.json"),
+        )
 
 
 if __name__ == "__main__":

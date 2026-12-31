@@ -1,94 +1,62 @@
-import json
-import struct
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from tokenization.train_tokenizer import build_simple_words_tokenizer
-from transformer_helper import resolve_data_paths
+import torch
 
-
-ROOT = Path(__file__).resolve().parents[1]
+from tests.test_tokenization_pipeline import make_experiment, run_script
 
 
 class TrainingDirectoryTests(unittest.TestCase):
-    def test_custom_directories_and_defaults(self) -> None:
-        encoded = Path("custom encodings")
-        artifacts = Path("custom artifacts")
-        default_encoded = ROOT / "tokenization" / "encoded" / "simple_words"
-        default_artifacts = ROOT / "tokenization" / "artifacts" / "simple_words"
+    def test_multiple_experiments_and_preserved_checkpoints(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            experiments = [
+                make_experiment(root, "first", "items-10x4.csv"),
+                make_experiment(root, "second", "items-3x2.csv", "bpe"),
+            ]
+            for experiment in experiments:
+                for script in ("create_data.py", "train_tokenizer.py", "encode_stream_ids.py"):
+                    run_script(script, "--experiment-dir", str(experiment))
+                result = run_script("train_transformer.py", "--experiment-dir", str(experiment))
+                self.assertIn("step    1 | loss", result.stdout)
+                self.assertEqual(len(list(experiment.glob("model-*.pt"))), 1)
 
-        self.assertEqual(
-            resolve_data_paths("simple_words", encoded, artifacts),
-            (
-                encoded / "simple_words" / "stream_ids.bin",
-                encoded / "simple_words" / "stream_ids_meta.json",
-                artifacts / "simple_words" / "tokenizer.json",
-            ),
-        )
-        self.assertEqual(
-            resolve_data_paths("simple_words", encoded_dir=encoded)[2],
-            default_artifacts / "tokenizer.json",
-        )
-        self.assertEqual(
-            resolve_data_paths("simple_words", artifacts_dir=artifacts)[:2],
-            (default_encoded / "stream_ids.bin", default_encoded / "stream_ids_meta.json"),
-        )
+            first = experiments[0]
+            old_checkpoint = next(first.glob("model-*.pt"))
+            saved = torch.load(old_checkpoint, map_location="cpu", weights_only=True)
+            self.assertIn("tokenizer_json", saved)
+            self.assertGreater(len(saved["token_ids"]), 0)
 
-    def test_training_uses_custom_directories(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_str:
-            root = Path(tmp_str)
-            artifacts = root / "custom artifacts" / "simple_words"
-            encoded = root / "custom encodings" / "simple_words"
-            artifacts.mkdir(parents=True)
-            encoded.mkdir(parents=True)
-            stream = "The test is unique.\n" * 10
-            tokenizer = build_simple_words_tokenizer(stream)
-            tokenizer.save(str(artifacts / "tokenizer.json"))
-            ids = tokenizer.encode(stream).ids
-            (encoded / "stream_ids.bin").write_bytes(
-                b"".join(struct.pack("<H", token_id) for token_id in ids)
-            )
-            (encoded / "stream_ids_meta.json").write_text(
-                json.dumps({"dtype": "uint16", "vocab_size": tokenizer.get_vocab_size()}),
-                encoding="utf-8",
-            )
+            run_script("create_data.py", "--experiment-dir", str(first), "--seed", "99")
+            stale = run_script("train_transformer.py", "--experiment-dir", str(first), check=False)
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertIn("changed since encoding", stale.stderr)
+            for script in ("train_tokenizer.py", "encode_stream_ids.py", "train_transformer.py"):
+                run_script(script, "--experiment-dir", str(first))
+            self.assertEqual(len(list(first.glob("model-*.pt"))), 2)
+            self.assertEqual(len(list(first.glob("config-*.json"))), 2)
+            self.assertEqual(len(list(first.glob("loss_history-*.csv"))), 2)
 
-            result = subprocess.run(
-                [
-                    sys.executable, str(ROOT / "train_transformer.py"),
-                    "--encoded-dir", "custom encodings",
-                    "--artifacts-dir", "custom artifacts",
-                    "--override", "device=cpu",
-                    "--override", "training.train_steps=1",
-                    "--override", "training.batch_size=1",
-                    "--override", "model.block_size=4",
-                    "--override", "model.n_layers=1",
-                    "--override", "model.n_heads=1",
-                    "--override", "model.n_embd=8",
-                    "--override", "generation.max_new_tokens=1",
-                    "--override", "output.create_run_dir=false",
-                    "--override", "output.save_model=false",
-                ],
-                cwd=root, capture_output=True, text=True, check=True,
+            for name in ("tokenizer.json", "stream_ids.bin", "stream_ids_meta.json"):
+                (first / name).unlink()
+            result = run_script(
+                "generate_text.py", "--experiment-dir", str(first),
+                "--checkpoint", str(old_checkpoint), "--max-new-tokens", "1",
             )
-            self.assertIn(f"Token count: {len(ids)}", result.stdout)
-            self.assertIn(f"Vocab size: {tokenizer.get_vocab_size()}", result.stdout)
-            self.assertIn("step    1 | loss", result.stdout)
+            self.assertIn(str(old_checkpoint), result.stdout)
+            result = run_script("generate_text.py", "--experiment-dir", str(first), "--max-new-tokens", "1")
+            self.assertIn("Generated sample:", result.stdout)
+            self.assertEqual(len(list(first.glob("generated_sample-*.txt"))), 2)
+            self.assertFalse(any(path.is_dir() for path in first.iterdir()))
 
-            missing = subprocess.run(
-                [
-                    sys.executable, str(ROOT / "train_transformer.py"),
-                    "--encoded-dir", "missing encodings",
-                    "--artifacts-dir", "custom artifacts",
-                    "--override", "output.create_run_dir=false",
-                ],
-                cwd=root, capture_output=True, text=True,
-            )
-            self.assertNotEqual(missing.returncode, 0)
-            self.assertIn("Token ID file not found", missing.stderr)
+    def test_missing_experiment_resources_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            experiment = make_experiment(Path(temp_dir), "empty", "items-3x2.csv")
+            result = run_script("train_transformer.py", "--experiment-dir", str(experiment), check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Token ID file not found", result.stderr)
+            self.assertFalse(list(experiment.glob("model-*.pt")))
 
 
 if __name__ == "__main__":

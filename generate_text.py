@@ -3,21 +3,18 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import torch
 from tokenizers import Tokenizer
 
 from student_checks import IncompleteTodoError
-from transformer_helper import find_latest_checkpoint, load_token_ids, \
-    resolve_data_paths, resolve_device
+from config_utils import add_experiment_argument, new_run_id
+from transformer_helper import find_latest_checkpoint, resolve_device
 from transformer_model import TinyTransformerLM
 from train_transformer_helpers import build_prompt, save_generated_text
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-RUNS_DIR = PROJECT_ROOT / "runs"
 DEFAULT_MAX_NEW_TOKENS = 50
 
 
@@ -87,10 +84,12 @@ def generate_text_from_prompt(args, model, tokenizer, prompt, max_new_tokens):
     return generated_text, first_token_top10
 
 
-def setup_tokenizer_and_prompt(args, device, config, ids_path, meta_path, tokenizer_json_path):
-    """Set up the tokenizer and prompt based on command line arguments and data files."""
-    tokenizer = Tokenizer.from_file(str(tokenizer_json_path))
-    token_ids = load_token_ids(ids_path, meta_path)
+def setup_tokenizer_and_prompt(args, device, config, checkpoint):
+    """Set up the tokenizer and prompt from the checkpoint."""
+    if "tokenizer_json" not in checkpoint or "token_ids" not in checkpoint:
+        raise ValueError("Checkpoint does not contain its tokenizer and training token IDs.")
+    tokenizer = Tokenizer.from_str(checkpoint["tokenizer_json"])
+    token_ids = checkpoint["token_ids"]
     prompt_length = int(config.get("generation", {}).get("prompt_length", 1))
     prompt_text = args.prompt
     prompt, prompt_text = build_prompt(
@@ -134,44 +133,23 @@ def save_and_report_generation(args, checkpoint_path, device, tokenizer_type, pr
     print(generated_text)
 
     # Save generated text to file
-    output_path = Path(args.output_file) if args.output_file is not None else checkpoint_path.with_name(
-        "generated_sample.txt")
+    output_path = args.experiment_dir.resolve() / f"generated_sample-{new_run_id()}.txt"
     save_generated_text(output_path, checkpoint_path, str(
         device), tokenizer_type, prompt_text, generated_text)
     print(f"\nSaved generated sample: {output_path}")
 
 
-def load_tokenizer_resources(args, checkpoint, config):
-    """Load the tokenizer resources needed for text generation."""
-    # Determine tokenizer type (CLI override > checkpoint > config default)
-    tokenizer_type = args.tokenizer_type or checkpoint.get("tokenizer_type")
-    if tokenizer_type is None:
-        tokenizer_type = str(config.get("tokenizer_type", "simple_words"))
-    tokenizer_type = str(tokenizer_type)
-
-    # Locate tokenizer artifacts and vocab metadata
-    ids_path, meta_path, tokenizer_json_path = resolve_data_paths(
-        tokenizer_type)
-    if not tokenizer_json_path.exists():
-        raise FileNotFoundError(
-            f"Tokenizer artifact not found: {tokenizer_json_path}. Train tokenizer artifacts for this tokenizer_type first.")
-
-    metadata = json.loads(meta_path.read_text(encoding="utf-8"))
-    vocab_size = int(checkpoint.get("vocab_size", metadata["vocab_size"]))
-    return tokenizer_type, ids_path, meta_path, tokenizer_json_path, vocab_size
-
-
 def load_checkpoint_and_config(args):
     """Load the checkpoint and config from the command line arguments."""
     checkpoint_path = Path(args.checkpoint) if args.checkpoint is not None else find_latest_checkpoint(
-        RUNS_DIR, args.model_file_name)
+        args.experiment_dir.resolve())
     if not checkpoint_path.exists():
         raise FileNotFoundError(
             f"Checkpoint file not found: {checkpoint_path}")
 
     # Load checkpoint + config
     device = resolve_device(args.device)
-    checkpoint = torch.load(checkpoint_path, map_location=device)
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
     config = dict(checkpoint.get("config", {}))
     return checkpoint_path, device, checkpoint, config
 
@@ -180,20 +158,15 @@ def parse_args():
     """Parse command line arguments."""
     parser = argparse.ArgumentParser(
         description="Generate text from a saved tiny transformer checkpoint.")
+    add_experiment_argument(parser)
     parser.add_argument("-c", "--checkpoint", default=None,
-                        help="Path to checkpoint file. If omitted, latest runs/*/model.pt is used.")
-    parser.add_argument("-m", "--model-file-name", default="model.pt",
-                        help="Model filename to look for in runs/ when --checkpoint is omitted.")
+                        help="Path to checkpoint file. Defaults to the latest in the experiment.")
     parser.add_argument("-p", "--prompt", default=None,
                         help="Prompt text. If omitted, uses the first token from training stream.")
     parser.add_argument("-n", "--max-new-tokens", type=int, default=None,
                         help=f"Number of new tokens to generate. Defaults to {DEFAULT_MAX_NEW_TOKENS}.")
-    parser.add_argument("-t", "--tokenizer-type", default=None,
-                        help="Override tokenizer type (otherwise read from checkpoint).")
     parser.add_argument("-d", "--device", default="auto",
                         help="Device to use: auto, cpu, or cuda.")
-    parser.add_argument("-o", "--output-file", default=None, help=(
-        "Path to save generated text. If omitted, saves next to the checkpoint " "as generated_sample.txt."),)
     parser.add_argument("-s", "--token-separator", default="",
                         help="Separator to insert between each token in the output (e.g. '|'). "
                              "If omitted, tokens are decoded as a single sequence.")
@@ -208,14 +181,14 @@ def main() -> None:
     checkpoint_path, device, checkpoint, config = load_checkpoint_and_config(
         args)
 
-    tokenizer_type, ids_path, meta_path, tokenizer_json_path, vocab_size = load_tokenizer_resources(
-        args, checkpoint, config)
+    tokenizer_type = str(checkpoint["tokenizer_type"])
+    vocab_size = int(checkpoint["vocab_size"])
 
     model = build_and_load_model(device, checkpoint, config, vocab_size)
     model.eval()
 
     tokenizer, prompt_text, prompt, max_new_tokens = setup_tokenizer_and_prompt(
-        args, device, config, ids_path, meta_path, tokenizer_json_path)
+        args, device, config, checkpoint)
 
     generated_text, first_token_top10 = generate_text_from_prompt(
         args, model, tokenizer, prompt, max_new_tokens)

@@ -60,15 +60,29 @@ The remainder of this document leads you through the toolchain for building the 
 
 ## Tool chain for fact-learning transformers
 
-On Windows, with the project dependencies installed in the active Python environment,
-you can run the first three steps together from the project root:
+Each experiment has a directory under `data/` containing its `config.json`,
+training stream, tokenizer, encoded IDs, and training results. The default is
+`data/default-expt`; pass `--experiment-dir data/expt2-3x2` to any pipeline
+command to select another experiment. Relative experiment paths are interpreted
+from the current working directory.
+
+Set `data.csv_path` in the experiment's `config.json` to the input CSV path,
+relative to the experiment directory (or use an absolute path). Set
+`tokenizer_type` to `simple_words` or `bpe` for that experiment. The example
+configurations use `items-10x4.csv` and `items-3x2.csv`, respectively.
+
+On Windows, with the project dependencies installed in the active Python
+environment, you can run the first three steps together from the project root:
 
 ```powershell
 .\build_token_ids.ps1
+# Or select another experiment:
+.\build_token_ids.ps1 -ExperimentDir data\expt2-3x2
 ```
 
-This regenerates `data/stream.txt` and overwrites the `simple_words` tokenizer
-artifacts and encoded token IDs. It stops if any step fails.
+This overwrites the selected experiment's stream, tokenizer artifacts, and
+encoded IDs. It stops if any step fails. Previously saved training checkpoints
+remain intact.
 
 ### 1. Create the training stream/knowledge base
 
@@ -81,7 +95,7 @@ Output:
 ```text
 Generated stream with 49 sentences and 1039 bytes
 Seed: 1234
-Saved to project-root\data\stream.txt
+Saved to project-root\data\default-expt\stream.txt
 ```
 
 As mentioned above, we refer to the `stream.txt` file as the _training stream_ or _knowledge base_. It begins with something like:
@@ -95,55 +109,42 @@ The cup is cylindrical.
 ### 2. Train a tokenizer for the training stream
 
 ```bash
-cd tokenization/
-python train_tokenizer.py --tokenizer-type simple_words
+python train_tokenizer.py
 ```
 
 Output:
 
 ```text
 Tokenizer trained.
-Input: project-root\data\stream.txt
-Tokenizer type: simplewords
+Input: project-root\data\default-expt\stream.txt
+Tokenizer type: simple_words
 Configured vocab size: 35
-Artifacts written to: project-root\tokenization\artifacts\simple_words
+Artifacts written to: project-root\data\default-expt
 Files: vocab.json, tokenizer.json, sample_encoding.txt
 ```
 
-The training stream has been tokenized into a vocabulary of 35 tokens, so that each word in the stream is represented by a unique integer ID. The tokenizer artifacts are saved in the `tokenization/artifacts/simple_words` directory. Take a look at each of the three files generated in that directory. The `vocab.json` file contains the mapping of each token to its integer ID. The `tokenizer.json` file contains the configuration for the tokenizer. The `sample_encoding.txt` file shows a sample encoding of the training stream into token IDs.
+The training stream has been tokenized into a vocabulary of 35 tokens, so that each word in the stream is represented by a unique integer ID. The tokenizer artifacts are saved in the experiment directory. The `vocab.json` file contains the mapping of each token to its integer ID. The `tokenizer.json` file contains the configuration for the tokenizer. The `sample_encoding.txt` file shows a sample encoding of the training stream into token IDs.
 
 ### 3. Encode the data stream into token IDs
 
 ```bash
-python encode_stream_ids.py --tokenizer-type simple_words
+python encode_stream_ids.py
 ```
 
 Output:
 
 ```text
 Continuous stream encoding complete.
-Input text file: project-root\data\stream.txt
+Input text file: project-root\data\default-expt\stream.txt
 Tokenizer type: simple_words
 Token count: 441
 Dtype: uint16
-Wrote: project-root\tokenization\encoded\simple_words\stream_ids.bin
-Wrote: project-root\tokenization\encoded\simple_words\stream_ids_meta.json
-Wrote: project-root\tokenization\encoded\simple_words\sanity_check.txt
+Wrote: project-root\data\default-expt\stream_ids.bin
+Wrote: project-root\data\default-expt\stream_ids_meta.json
+Wrote: project-root\data\default-expt\sanity_check.txt
 ```
 
 The encoded token IDs are saved in the `stream_ids.bin` file, along with metadata in `stream_ids_meta.json` and a sanity check in `sanity_check.txt`. The `stream_ids.bin` file is stored in a binary format. It is easy for a PyTorch model to import but we cannot easily inspect directly. However, you should examine the other two files to understand their content.
-
-To use different parent directories for tokenizer artifacts and encoded output,
-pass `--artifacts-dir` and `--output-dir`. For example, from `tokenization/`:
-
-```bash
-python train_tokenizer.py --tokenizer-type simple_words --artifacts-dir my_artifacts
-python encode_stream_ids.py --tokenizer-type simple_words --artifacts-dir my_artifacts --output-dir my_encodings
-```
-
-Both commands use a tokenizer-type subdirectory (such as `simple_words`) inside
-the specified parent directory. Relative paths are resolved from the current
-working directory.
 
 ### 4. Train a model on the token IDs
 
@@ -152,27 +153,35 @@ working directory.
 Once the TODOs have been completed, you can train the model with a command such as
 
 ```bash
-cd .. # back to root dir
 python -u train_transformer.py --override training.train_steps=1000
 ```
 
-To train using the custom directories from step 3, pass their parent paths:
+For another experiment, select the same directory used in steps 1–3:
 
 ```bash
-python train_transformer.py --encoded-dir tokenization/my_encodings --artifacts-dir tokenization/my_artifacts
+python train_transformer.py --experiment-dir data/expt2-3x2
 ```
 
-The configured tokenizer type is appended to both paths. Relative paths are
-resolved from the current working directory. Text generation still uses the
-default directories, even if training used custom directories.
+Each run saves a timestamped configuration, model, generated text, and loss
+history in the experiment directory, subject to the `output` settings. The
+checkpoint includes the tokenizer and training token IDs, so it remains usable
+after the stream or tokenizer is regenerated. The training script detects changes
+to the stream or tokenizer since encoding and asks you to encode again.
+Checkpoints created before this layout do not contain those resources and need
+to be retrained for use with the new generation command.
 
-By default, the training script uses the config file `configs/tiny_transformer_v1.json`. The output should be similar to the following:
+Files from the former `tokenization/` layout are not used automatically;
+rerun steps 1–3 to create current experiment files.
+
+By default, training uses `data/default-expt/config.json`. The output should be
+similar to the following:
 
 ```text
-Config path: project-root\configs\tiny_transformer_v1.json
+Config path: project-root\data\default-expt\config.json
 Applied overrides:
   training.train_steps=1000
-Run directory: runs\2026-08-06-163725-tiny_transformer_v1
+Experiment directory: project-root\data\default-expt
+Run ID: 2026-08-06-163725-000000-12345678
 Device: cpu
 Seed: 1234
 Tokenizer type: simple_words
@@ -195,10 +204,10 @@ The block is square.
 The key is silver.
 The block is square.
 The coin is
-Saved model checkpoint: runs\2026-08-06-163725-tiny_transformer_v1\model.pt
+Saved model checkpoint: project-root\data\default-expt\model-2026-08-06-163725-000000-12345678.pt
 ```
 
-The generated sample is created by using the first token of the training stream as a prompt, unless `generation.prompt_text` is specified in the config file or passed as an argument. As we see above, the model is able to generate text that is similar but not identical to the training stream.
+The generated sample is created by using the first token of the training stream as a prompt, unless `generation.prompt_text` is specified in the config file. As we see above, the model is able to generate text that is similar but not identical to the training stream.
 
 ### 5. Generate text using the trained model
 
@@ -210,10 +219,15 @@ Once that TODO has been completed, you can generate text using the trained model
 python generate_text.py --prompt 'The key is ' --max-new-tokens 11
 ```
 
+Generation uses the latest checkpoint in the selected experiment. Use
+`--experiment-dir` to select an experiment or `--checkpoint` to select a
+specific checkpoint. Each generated sample receives its own timestamped
+filename in the selected experiment directory.
+
 Output:
 
 ```text
-Checkpoint: project-root\runs\2026-08-06-164853-tiny_transformer_v1\model.pt
+Checkpoint: project-root\data\default-expt\model-2026-08-06-163725-000000-12345678.pt
 Device: cpu
 Tokenizer type: simple_words
 Prompt (first 100 chars): The key is
@@ -223,7 +237,7 @@ Generated sample:
 The key is irregular.
 The coin is circular.
 
-Saved generated sample: project-root\runs\2026-08-06-164853-tiny_transformer_v1\generated_sample.txt
+Saved generated sample: project-root\data\default-expt\generated_sample-2026-08-06-164853-000000-12345678.txt
 ```
 
 ### 6. Compute probabilities for the next token
@@ -239,7 +253,7 @@ python generate_text.py --prompt 'The key is ' --show-first-token-top10
 Output (excerpt):
 
 ```text
-Checkpoint: C:\Users\jmac\git\hw6-fakestudent2\runs\2026-08-30-142410-tiny_transformer_v1\model.pt
+Checkpoint: project-root\data\default-expt\model-2026-08-06-163725-000000-12345678.pt
 Device: cpu
 Tokenizer type: simple_words
 Prompt (first 100 chars): The key is 

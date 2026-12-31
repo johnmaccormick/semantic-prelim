@@ -1,12 +1,25 @@
-"""Utility functions for managing experiment configurations and run
-directories."""
+"""Utility functions for managing experiment configurations and run files."""
 
 from __future__ import annotations
 
+import argparse
 import json
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+DEFAULT_EXPERIMENT_DIR = PROJECT_ROOT / "data" / "default-expt"
+
+
+def add_experiment_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--experiment-dir",
+        type=Path,
+        default=DEFAULT_EXPERIMENT_DIR,
+        help=f"Experiment directory. Default: {DEFAULT_EXPERIMENT_DIR}",
+    )
 
 
 def load_config(config_path: str | Path) -> dict[str, Any]:
@@ -20,25 +33,22 @@ def load_config(config_path: str | Path) -> dict[str, Any]:
         return json.load(file_obj)
 
 
-def create_run_dir(config: dict[str, Any]) -> Path:
-    """Create a unique directory under runs/ for the current training run."""
-    timestamp = datetime.now().strftime("%Y-%m-%d-%H%M%S")
-    experiment_name = str(config.get("experiment_name", "experiment"))
-    run_dir = Path("runs") / f"{timestamp}-{experiment_name}"
-    run_dir.mkdir(parents=True, exist_ok=False)
-    return run_dir
+def new_run_id() -> str:
+    """Create a timestamped identifier for files belonging to a run."""
+    timestamp = datetime.now().strftime("%Y-%m-%d-%H%M%S-%f")
+    return f"{timestamp}-{uuid.uuid4().hex[:8]}"
 
 
-def save_config_copy(config: dict[str, Any], run_dir: Path) -> None:
-    """Persist the exact config used for a run into the run directory."""
-    with (run_dir / "config.json").open("w", encoding="utf-8") as file_obj:
+def save_config_copy(config: dict[str, Any], output_path: Path) -> None:
+    """Persist the exact config used for a run."""
+    with output_path.open("w", encoding="utf-8") as file_obj:
         json.dump(config, file_obj, indent=2)
         file_obj.write("\n")
 
 
-def save_metrics_report(metrics: dict[str, float], run_dir: Path) -> None:
-    """Write core regression metrics to a text file in the run directory."""
-    with (run_dir / "metrics.txt").open("w", encoding="utf-8") as file_obj:
+def save_metrics_report(metrics: dict[str, float], experiment_dir: Path) -> None:
+    """Write core regression metrics to the experiment directory."""
+    with (experiment_dir / "metrics.txt").open("w", encoding="utf-8") as file_obj:
         file_obj.write("Validation diagnostics (regression):\n")
         file_obj.write(f"MAE: {metrics['mae']:.6f}\n")
         file_obj.write(f"MSE: {metrics['mse']:.6f}\n")

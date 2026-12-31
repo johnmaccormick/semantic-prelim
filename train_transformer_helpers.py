@@ -41,10 +41,7 @@ class GenerationSettings:
 @dataclass(frozen=True)
 class OutputSettings:
     """Settings for the output of the experiment."""
-    create_run_dir: bool = True
     save_model: bool = True
-    model_file_name: str = "model.pt"
-    model_path: str | None = None
     save_generated_text: bool = True
     save_loss_history: bool = True
 
@@ -158,11 +155,7 @@ def load_experiment_settings(config: dict[str, Any], device: str) -> ExperimentS
         prompt_text=prompt_text,
     )
     output = OutputSettings(
-        create_run_dir=bool(output_cfg.get("create_run_dir", True)),
         save_model=bool(output_cfg.get("save_model", True)),
-        model_file_name=str(output_cfg.get("model_file_name", "model.pt")),
-        model_path=(None if output_cfg.get("model_path")
-                    is None else str(output_cfg.get("model_path"))),
         save_generated_text=bool(output_cfg.get("save_generated_text", True)),
         save_loss_history=bool(output_cfg.get("save_loss_history", True)),
     )
@@ -253,6 +246,8 @@ def save_checkpoint(
     vocab_size: int,
     train_steps: int,
     final_loss: float,
+    tokenizer: Tokenizer,
+    token_ids: torch.Tensor,
 ) -> None:
     """Save the current state of the model and training process to a checkpoint file."""
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
@@ -264,5 +259,7 @@ def save_checkpoint(
         "vocab_size": vocab_size,
         "train_steps": train_steps,
         "final_loss": final_loss,
+        "tokenizer_json": tokenizer.to_str(),
+        "token_ids": token_ids.detach().cpu(),
     }
     torch.save(checkpoint, checkpoint_path)
