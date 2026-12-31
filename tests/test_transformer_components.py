@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from train_transformer import apply_config_overrides, get_batch, parse_override_value
-from transformer_helper import find_latest_checkpoint, load_token_ids, resolve_data_paths
-from transformer_model import TinyTransformerLM, resolve_device
+from transformer_helper import find_latest_checkpoint, load_token_ids, resolve_data_paths, resolve_device
+from transformer_model import TinyTransformerLM
 
 
 # ---------------------------------------------------------------------------
