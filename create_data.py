@@ -44,13 +44,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "-N", "--include-negatives",
         action="store_true",
-        help="Include negative statements in the output stream.",
+        help="Include negative statements, overriding the experiment configuration.",
     )
     parser.add_argument(
         "-n", "--stream-byte-target",
         type=int,
-        default=STREAM_BYTE_TARGET,
-        help=f"Approximate target size of the output stream in bytes. Default: {STREAM_BYTE_TARGET}",
+        default=None,
+        help="Approximate stream size in bytes; overrides the experiment configuration.",
     )
     return parser.parse_args()
 
@@ -75,6 +75,17 @@ def main() -> None:
     csv_setting = config.get("data", {}).get("csv_path")
     if not isinstance(csv_setting, str) or not csv_setting:
         raise ValueError("Experiment config must specify data.csv_path.")
+    configured_negatives = config.get("data", {}).get("include_negatives", False)
+    if not isinstance(configured_negatives, bool):
+        raise ValueError("Experiment config data.include_negatives must be a boolean.")
+    include_negatives = args.include_negatives or configured_negatives
+    stream_byte_target = (
+        args.stream_byte_target
+        if args.stream_byte_target is not None
+        else config.get("data", {}).get("stream_byte_target", STREAM_BYTE_TARGET)
+    )
+    if type(stream_byte_target) is not int or stream_byte_target <= 0:
+        raise ValueError("Stream byte target must be a positive integer.")
     csv_path = (experiment_dir / csv_setting).resolve()
     seed = args.seed if args.seed is not None else int(config.get("seed", 1234))
 
@@ -105,12 +116,12 @@ def main() -> None:
     stream_length = 0
     rng = make_rng(seed)
 
-    while stream_length < args.stream_byte_target:
+    while stream_length < stream_byte_target:
         # Pick a random item and attribute
         item = rng.choice(items)
         attribute = rng.choice(attributes)
         attr_value = item[attribute]
-        negate = rng.choice([True, False]) if args.include_negatives else False
+        negate = rng.choice([True, False]) if include_negatives else False
         if negate:
             attr_value = negate_attribute_value(attribute_value_lists, attribute, attr_value, rng)
             verb = "isn't"

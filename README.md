@@ -70,6 +70,12 @@ Set `data.csv_path` in the experiment's `config.json` to the input CSV path,
 relative to the experiment directory (or use an absolute path). Set
 `tokenizer_type` to `simple_words` or `bpe` for that experiment. The example
 configurations use `items-10x4.csv` and `items-3x2.csv`, respectively.
+Set `data.include_negatives` to `true` to include negative statements in the
+training stream; if omitted, it defaults to `false`. The `--include-negatives`
+(`-N`) option on `create_data.py` enables them regardless of the config.
+Set `data.stream_byte_target` to a positive integer to control the approximate
+stream size; it defaults to 1024 bytes. The `--stream-byte-target` (`-n`)
+option overrides the configured value.
 
 On Windows, with the project dependencies installed in the active Python
 environment, you can run the first three steps together from the project root:
@@ -87,7 +93,7 @@ remain intact.
 ### 1. Create the training stream/knowledge base
 
 ```bash
-python create_data.py --stream-byte-target 1024
+python create_data.py
 ```
 
 Output:

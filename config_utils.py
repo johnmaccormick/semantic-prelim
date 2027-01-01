@@ -15,7 +15,7 @@ DEFAULT_EXPERIMENT_DIR = PROJECT_ROOT / "data" / "default-expt"
 
 def add_experiment_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--experiment-dir",
+        "-e", "--experiment-dir",
         type=Path,
         default=DEFAULT_EXPERIMENT_DIR,
         help=f"Experiment directory. Default: {DEFAULT_EXPERIMENT_DIR}",

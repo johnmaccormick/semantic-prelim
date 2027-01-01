@@ -99,11 +99,98 @@ class TokenizationPipelineTests(unittest.TestCase):
             self.assertIn("missing.csv", result.stderr)
             self.assertFalse((experiment / "stream.txt").exists())
 
+    def test_configured_negations_and_cli_override(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            experiment = make_experiment(Path(temp_dir), "experiment", "items-3x2.csv")
+            config_path = experiment / "config.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            stream_path = experiment / "stream.txt"
+            for value in (None, False, True):
+                with self.subTest(value=value):
+                    if value is None:
+                        config["data"].pop("include_negatives", None)
+                    else:
+                        config["data"]["include_negatives"] = value
+                    config_path.write_text(json.dumps(config), encoding="utf-8")
+                    run_script("create_data.py", "--experiment-dir", str(experiment))
+                    stream = stream_path.read_text(encoding="utf-8")
+                    if value is True:
+                        self.assertIn(" isn't ", stream)
+                        self.assertIn(" is ", stream)
+                    else:
+                        self.assertNotIn(" isn't ", stream)
+
+            config["data"]["include_negatives"] = False
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            run_script("create_data.py", "--experiment-dir", str(experiment), "-N")
+            self.assertIn(" isn't ", stream_path.read_text(encoding="utf-8"))
+
+    def test_invalid_negation_config_fails_before_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            experiment = make_experiment(Path(temp_dir), "experiment", "items-3x2.csv")
+            config_path = experiment / "config.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            config["data"]["include_negatives"] = "false"
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            result = run_script("create_data.py", "--experiment-dir", str(experiment), check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("data.include_negatives must be a boolean", result.stderr)
+            self.assertFalse((experiment / "stream.txt").exists())
+
+    def test_stream_byte_target_config_and_cli_override(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            experiment = make_experiment(Path(temp_dir), "experiment", "items-3x2.csv")
+            config_path = experiment / "config.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            stream_path = experiment / "stream.txt"
+            for setting, arguments, target in (
+                (None, (), 1024),
+                (150, (), 150),
+                (150, ("-n", "300"), 300),
+            ):
+                with self.subTest(setting=setting, arguments=arguments):
+                    if setting is None:
+                        config["data"].pop("stream_byte_target", None)
+                    else:
+                        config["data"]["stream_byte_target"] = setting
+                    config_path.write_text(json.dumps(config), encoding="utf-8")
+                    run_script("create_data.py", "--experiment-dir", str(experiment), *arguments)
+                    lines = stream_path.read_bytes().splitlines(keepends=True)
+                    length = sum(map(len, lines))
+                    self.assertGreaterEqual(length, target)
+                    self.assertLess(length - len(lines[-1]), target)
+
+    def test_invalid_stream_byte_targets_fail_before_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            experiment = make_experiment(Path(temp_dir), "experiment", "items-3x2.csv")
+            config_path = experiment / "config.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            for value in (0, -1, True, 2.5, "100"):
+                with self.subTest(value=value):
+                    config["data"]["stream_byte_target"] = value
+                    config_path.write_text(json.dumps(config), encoding="utf-8")
+                    result = run_script("create_data.py", "--experiment-dir", str(experiment), check=False)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Stream byte target must be a positive integer", result.stderr)
+                    self.assertFalse((experiment / "stream.txt").exists())
+            config["data"]["stream_byte_target"] = 100
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            result = run_script(
+                "create_data.py", "--experiment-dir", str(experiment), "-n", "0", check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Stream byte target must be a positive integer", result.stderr)
+            self.assertFalse((experiment / "stream.txt").exists())
+
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 is unavailable")
     def test_powershell_wrapper_uses_selected_experiment(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             experiment = make_experiment(root, "experiment with spaces", "items-3x2.csv")
+            config_path = experiment / "config.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            config["data"]["stream_byte_target"] = 150
+            config_path.write_text(json.dumps(config), encoding="utf-8")
             env = os.environ.copy()
             env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
             subprocess.run(
@@ -114,6 +201,8 @@ class TokenizationPipelineTests(unittest.TestCase):
                 cwd=root, env=env, text=True, capture_output=True, check=True,
             )
             self.assertTrue((experiment / "stream_ids.bin").is_file())
+            self.assertGreaterEqual((experiment / "stream.txt").stat().st_size, 150)
+            self.assertLess((experiment / "stream.txt").stat().st_size, 180)
             missing = subprocess.run(
                 [
                     "pwsh", "-NoProfile", "-File", str(ROOT / "build_token_ids.ps1"),

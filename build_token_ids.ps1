@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-& python (Join-Path $PSScriptRoot "create_data.py") --experiment-dir $ExperimentDir --stream-byte-target 1024
+& python (Join-Path $PSScriptRoot "create_data.py") --experiment-dir $ExperimentDir
 if ($LASTEXITCODE -ne 0) {
     throw "Failed to create the training stream (exit code $LASTEXITCODE)."
 }
