@@ -96,6 +96,9 @@ def main() -> None:
         exclude_patterns = [re.compile(pattern) for pattern in exclude_regexps]
     except re.error as exc:
         raise ValueError(f"Invalid regex in data.exclude_regexps: {exc}") from exc
+
+    negation_phrase = config.get("data", {}).get("negation_phrase", "isnt")
+    
     csv_path = (experiment_dir / csv_setting).resolve()
     seed = args.seed if args.seed is not None else int(config.get("seed", 1234))
 
@@ -136,7 +139,7 @@ def main() -> None:
         negate = rng.choice([True, False]) if include_negatives else False
         if negate:
             attr_value = negate_attribute_value(attribute_value_lists, attribute, attr_value, rng)
-            verb = "isn't"
+            verb = negation_phrase
         else:
             verb = "is" 
 
