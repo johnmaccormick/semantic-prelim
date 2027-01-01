@@ -4,12 +4,17 @@ from pathlib import Path
 import torch
 from tokenizers import Tokenizer
 
-from config_utils import add_checkpoint_argument, add_experiment_argument, new_run_id
+from config_utils import (
+    add_checkpoint_argument,
+    add_experiment_argument,
+    load_config,
+)
 from generate_text_helpers import (
     PreppedTransformer,
     get_first_token_top_probabilities,
     prepare_transformer,
 )
+from item_data_utils import parse_csv_to_item_data
 from train_transformer_helpers import build_prompt, save_generated_text
 from transformer_helper import find_latest_checkpoint, resolve_device
 from transformer_model import TinyTransformerLM
@@ -25,10 +30,50 @@ def parse_args():
     return parser.parse_args()
 
 
-def compute_item_error_rate(pt : PreppedTransformer):
-    item = "coin"
+def compute_item_error_rate(pt: PreppedTransformer, args=None):
+    if args is None:
+        args = parse_args()
+    experiment_dir = args.experiment_dir.resolve()
+    config = load_config(experiment_dir / "config.json")
+    csv_setting = config.get("data", {}).get("csv_path")
+    if not isinstance(csv_setting, str) or not csv_setting:
+        raise ValueError("Experiment config must specify data.csv_path.")
+    _, items, _, _ = parse_csv_to_item_data(
+        args, experiment_dir, config, csv_setting
+    )
+
+    # Example of items list:
+    # [
+    #     {"object": "coin", "color": "silver", "shape": "round"},
+    #     {"object": "book", "color": "blue", "shape": "rectangular"},
+    #     {"object": "marble", "color": "green", "shape": "round"},
+    # ]
+
+    # Make a dictionary mapping each object to its properties (color, shape, etc.)
+    item_properties = {item["object"]: {k: v for k, v in item.items() if k != "object"} for item in items}
+
+    # Example of item_properties:
+    # {
+    #     "coin": {"color": "silver", "shape": "round"},
+    #     "book": {"color": "blue", "shape": "rectangular"},
+    #     "marble": {"color": "green", "shape": "round"},
+    # }
+
+    # Make a dictionary mapping each object to a set of its attribute values
+    item_attribute_values = {item["object"]: set(v for k, v in item.items() if k != "object") for item in items}
+
+    # Example of item_attribute_values:
+    # {
+    #     "coin": {"silver", "round"},
+    #     "book": {"blue", "rectangular"},
+    #     "marble": {"green", "round"},
+    # }
+
+    # Work on a specific object for now. We will generalize the code later.
+    object_ = "coin"
+    print(f"Computing error rates for object: {object_}")
     top_k = 10
-    prompt_text = f"The {item} is "
+    prompt_text = f"The {object_} is "
     prompt, prompt_text = build_prompt(
         pt.tokenizer, pt.token_ids, -1, prompt_text, pt.device
     )
@@ -36,6 +81,19 @@ def compute_item_error_rate(pt : PreppedTransformer):
         top_k_probs = get_first_token_top_probabilities(
             pt.model, pt.tokenizer, prompt, top_k=top_k
         )
+    # print_ranked_token_probs(top_k_probs)
+
+    correct_prob = 0.0
+    min_correct_prob = 1.0
+    for token_id, token_text, prob in top_k_probs:
+        if token_text in item_attribute_values[object_]:
+            correct_prob += prob
+            min_correct_prob = min(min_correct_prob, prob)
+
+    print(f"Correct probability for {object_}: {correct_prob:.6f}")
+    print(f"Minimum correct probability for {object_}: {min_correct_prob:.6f}")
+
+def print_ranked_token_probs(top_k_probs):
     for rank, (token_id, token_text, prob) in enumerate(top_k_probs, start=1):
         token_display = repr(token_text)
         print(
@@ -46,8 +104,7 @@ def compute_item_error_rate(pt : PreppedTransformer):
 def main():
     args = parse_args()
     pt: PreppedTransformer = prepare_transformer(args)
-
-    compute_item_error_rate(pt)
+    compute_item_error_rate(pt, args)
 
 
 if __name__ == "__main__":

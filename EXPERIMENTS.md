@@ -13,7 +13,7 @@
 
 ## Experiment 6: 
 
-isn't -> is not
+isnt -> is not
 
 ## Experiment 7.1:
 
@@ -21,4 +21,4 @@ I'm trying to set up basic experiments for COMP550 now. This will be the first e
 
 ## Future
 
-Have multiple objects that are blue and multiple objects that are green. Exclude one "isn't" combination from these. Add to the marble isn't rectangular example . Do we get semantic transfer?
+Have multiple objects that are blue and multiple objects that are green. Exclude one "isnt" combination from these. Add to the marble isnt rectangular example . Do we get semantic transfer?

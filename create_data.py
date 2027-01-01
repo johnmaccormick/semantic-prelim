@@ -14,9 +14,11 @@ The coin is metal.
 
 Optionally, the datastream may include negative statements such as:
 
-The coin isn't rectangular.
-The book isn't silver.
-The coin isn't paper.
+The coin isnt rectangular.
+The book isnt silver.
+The coin isnt paper.
+
+(We deliberately use "isnt" instead of "isn't" to avoid quotation mark issues.)
 
 Regular expressions may be used to prevent sentences from being included in the stream. For example, a regex like "marble.*rectangular" would exclude any sentence that mentions a marble object and the rectangular attribute value.
 
@@ -25,10 +27,10 @@ for a transformer model, after suitable tokenization.
 """
 
 import argparse
-import csv
 import re
 
 from config_utils import add_experiment_argument, load_config
+from item_data_utils import parse_csv_to_item_data
 from seed_utils import make_rng
 
 # Constants
@@ -80,7 +82,7 @@ def main() -> None:
         raise ValueError("Experiment config must specify data.csv_path.")
     configured_negatives = config.get("data", {}).get("include_negatives", False)
     if not isinstance(configured_negatives, bool):
-        raise ValueError("Experiment config data.include_negatives must be a boolean.")
+        raise ValueError("Experiment config data.include_negatives must be a boolean.")  # noqa: TRY004
     include_negatives = args.include_negatives or configured_negatives
     stream_byte_target = (
         args.stream_byte_target
@@ -99,30 +101,7 @@ def main() -> None:
 
     negation_phrase = config.get("data", {}).get("negation_phrase", "isnt")
     
-    csv_path = (experiment_dir / csv_setting).resolve()
-    seed = args.seed if args.seed is not None else int(config.get("seed", 1234))
-
-    # Read the CSV file
-    with open(csv_path, 'r', encoding='utf-8') as f:
-        reader = csv.DictReader(f)
-        items = list(reader)
-        # get unique attribute values in each column
-        attribute_values = {key: set() for key in items[0]}
-        for item in items:
-            for key, value in item.items():
-                attribute_values[key].add(value)
-    
-    print(f"Unique values in each column:\n{attribute_values}")
-    print(f"Items read from CSV:\n{items}")
-
-    attribute_value_lists = {}
-    for key, values in attribute_values.items():
-        # Convert sets to lists for random selection, sort for reproducibility
-        attribute_value_lists[key] = sorted(values)  
-
-    # Attributes to randomly select from (excluding 'object')
-    attributes = [item for item in items[0] if item != 'object']
-    print(f"Attributes available for selection: {attributes}")
+    seed, items, attribute_value_lists, attributes = parse_csv_to_item_data(args, experiment_dir, config, csv_setting)
 
     # Generate stream of sentences
     stream = []
@@ -172,7 +151,6 @@ def main() -> None:
     print(f"Generated stream with {len(stream)} sentences and {stream_length} bytes")
     print(f"Seed: {seed}")
     print(f"Saved to {output_path}")
-
 
 if __name__ == "__main__":
     main()

@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from item_data_utils import parse_csv_to_item_data
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,6 +40,26 @@ def make_experiment(root: Path, name: str, csv_name: str, tokenizer_type: str = 
 
 
 class TokenizationPipelineTests(unittest.TestCase):
+    def test_parse_csv_to_item_data_is_reusable(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            experiment = Path(temp_dir)
+            csv_path = experiment / "items.csv"
+            csv_path.write_text(
+                "object,shape,color\ncoin,circular,silver\nbook,rectangular,blue\n",
+                encoding="utf-8",
+            )
+            args = type("Args", (), {"seed": 99})()
+            config = {"seed": 1234}
+
+            seed, items, attribute_value_lists, attributes = (
+                parse_csv_to_item_data(args, experiment, config, "items.csv")
+            )
+
+            self.assertEqual(seed, 99)
+            self.assertEqual(items[0]["object"], "coin")
+            self.assertEqual(attributes, ["shape", "color"])
+            self.assertEqual(attribute_value_lists["shape"], ["circular", "rectangular"])
+
     def test_example_configurations_reference_existing_csvs(self) -> None:
         for name in ("default-expt", "expt1-10x4", "expt2-3x2"):
             with self.subTest(name=name):
@@ -115,15 +137,15 @@ class TokenizationPipelineTests(unittest.TestCase):
                     run_script("create_data.py", "--experiment-dir", str(experiment))
                     stream = stream_path.read_text(encoding="utf-8")
                     if value is True:
-                        self.assertIn(" isn't ", stream)
+                        self.assertIn(" isnt ", stream)
                         self.assertIn(" is ", stream)
                     else:
-                        self.assertNotIn(" isn't ", stream)
+                        self.assertNotIn(" isnt ", stream)
 
             config["data"]["include_negatives"] = False
             config_path.write_text(json.dumps(config), encoding="utf-8")
             run_script("create_data.py", "--experiment-dir", str(experiment), "-N")
-            self.assertIn(" isn't ", stream_path.read_text(encoding="utf-8"))
+            self.assertIn(" isnt ", stream_path.read_text(encoding="utf-8"))
 
     def test_invalid_negation_config_fails_before_writing(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -208,7 +230,7 @@ class TokenizationPipelineTests(unittest.TestCase):
             config_path.write_text(json.dumps(config), encoding="utf-8")
             run_script("create_data.py", "--experiment-dir", str(experiment))
             stream = stream_path.read_text(encoding="utf-8")
-            self.assertIn(" isn't ", stream)
+            self.assertIn(" isnt ", stream)
             self.assertNotIn(" is ", stream)
 
     def test_invalid_or_exhaustive_exclusions_fail(self) -> None:
