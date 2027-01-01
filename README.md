@@ -80,8 +80,16 @@ Use `data.exclude_regexps` to list regular expressions matched against complete
 sentences. Matching sentences are omitted from the stream. If omitted, the
 existing default is `["marble.*rectangular"]`; use `[]` to disable exclusions.
 
-On Windows, with the project dependencies installed in the active Python
-environment, you can run the first three steps together from the project root:
+With the project dependencies installed in the active Python environment, you
+can run the first three steps together from the project root:
+
+```bash
+python build_token_ids.py
+# Or select another experiment:
+python build_token_ids.py --experiment-dir data/expt2-3x2
+```
+
+On Windows, the equivalent PowerShell script is also available:
 
 ```powershell
 .\build_token_ids.ps1

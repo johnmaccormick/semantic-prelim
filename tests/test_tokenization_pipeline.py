@@ -233,6 +233,44 @@ class TokenizationPipelineTests(unittest.TestCase):
                     self.assertIn(message, result.stderr)
                     self.assertFalse((experiment / "stream.txt").exists())
 
+    def test_python_wrapper_runs_all_steps_and_stops_on_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            make_experiment(root, "experiment with spaces", "items-3x2.csv")
+            run_script("build_token_ids.py", "--experiment-dir", "experiment with spaces", cwd=root)
+            self.assertTrue((root / "experiment with spaces" / "stream_ids.bin").is_file())
+
+            missing = run_script(
+                "build_token_ids.py", "--experiment-dir", str(root / "missing"), check=False,
+            )
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("Failed to create the training stream", missing.stderr)
+            self.assertNotIn("Tokenizer trained", missing.stdout)
+
+            invalid = make_experiment(root, "invalid", "items-3x2.csv", "invalid")
+            failure = run_script("build_token_ids.py", "--experiment-dir", str(invalid), check=False)
+            self.assertNotEqual(failure.returncode, 0)
+            self.assertIn("Failed to train the tokenizer", failure.stderr)
+            self.assertTrue((invalid / "stream.txt").is_file())
+            self.assertFalse((invalid / "stream_ids.bin").exists())
+
+    def test_python_wrapper_default_experiment_is_relative_to_project(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            project = root / "project"
+            project.mkdir()
+            experiment = project / "data" / "default-expt"
+            experiment.parent.mkdir()
+            for name in ("config_utils.py", "seed_utils.py", "build_token_ids.py",
+                         "create_data.py", "train_tokenizer.py", "encode_stream_ids.py"):
+                shutil.copyfile(ROOT / name, project / name)
+            make_experiment(experiment.parent, "default-expt", "items-3x2.csv")
+            subprocess.run(
+                [sys.executable, str(project / "build_token_ids.py")],
+                cwd=root, text=True, capture_output=True, check=True,
+            )
+            self.assertTrue((experiment / "stream_ids.bin").is_file())
+
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 is unavailable")
     def test_powershell_wrapper_uses_selected_experiment(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
