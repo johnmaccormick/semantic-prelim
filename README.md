@@ -76,6 +76,9 @@ training stream; if omitted, it defaults to `false`. The `--include-negatives`
 Set `data.stream_byte_target` to a positive integer to control the approximate
 stream size; it defaults to 1024 bytes. The `--stream-byte-target` (`-n`)
 option overrides the configured value.
+Use `data.exclude_regexps` to list regular expressions matched against complete
+sentences. Matching sentences are omitted from the stream. If omitted, the
+existing default is `["marble.*rectangular"]`; use `[]` to disable exclusions.
 
 On Windows, with the project dependencies installed in the active Python
 environment, you can run the first three steps together from the project root:

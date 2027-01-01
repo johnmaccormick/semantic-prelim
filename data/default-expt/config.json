@@ -1,7 +1,8 @@
 {
   "experiment_name": "default-expt",
   "data": {
-    "csv_path": "../../item_metadata/items-10x4.csv"
+    "csv_path": "../../item_metadata/items-10x4.csv",
+    "exclude_regexps": ["marble.*rectangular"]
   },
   "seed": 1234,
   "tokenizer_type": "simple_words",

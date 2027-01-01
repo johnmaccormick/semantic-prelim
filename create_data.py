@@ -33,9 +33,6 @@ from seed_utils import make_rng
 OUTPUT_FILENAME = 'stream.txt'
 STREAM_BYTE_TARGET = 1024  # 1 KiB
 
-EXCLUDE_REGEXPS = [r"marble.*rectangular"]  # Example regex patterns to exclude certain combinations
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create a data stream for training.")
     add_experiment_argument(parser)
@@ -90,6 +87,13 @@ def main() -> None:
     )
     if type(stream_byte_target) is not int or stream_byte_target <= 0:
         raise ValueError("Stream byte target must be a positive integer.")
+    exclude_regexps = config.get("data", {}).get("exclude_regexps", ["marble.*rectangular"])
+    if not isinstance(exclude_regexps, list) or not all(isinstance(pattern, str) for pattern in exclude_regexps):
+        raise ValueError("Experiment config data.exclude_regexps must be a list of strings.")
+    try:
+        exclude_patterns = [re.compile(pattern) for pattern in exclude_regexps]
+    except re.error as exc:
+        raise ValueError(f"Invalid regex in data.exclude_regexps: {exc}") from exc
     csv_path = (experiment_dir / csv_setting).resolve()
     seed = args.seed if args.seed is not None else int(config.get("seed", 1234))
 
@@ -115,6 +119,26 @@ def main() -> None:
     attributes = [item for item in items[0] if item != 'object']
     print(f"Attributes available for selection: {attributes}")
 
+    if exclude_patterns:
+        possible_sentences = (
+            f"The {item['object']} {verb} {value}."
+            for item in items
+            for attribute in attributes
+            for verb, values in (
+                ("is", [item[attribute]]),
+                ("isn't", (
+                    [value for value in attribute_value_lists[attribute] if value != item[attribute]]
+                    if include_negatives else []
+                )),
+            )
+            for value in values
+        )
+        if not any(
+            not any(pattern.search(sentence) for pattern in exclude_patterns)
+            for sentence in possible_sentences
+        ):
+            raise ValueError("Exclusion patterns exclude every possible sentence.")
+
     # Generate stream of sentences
     stream = []
     stream_length = 0
@@ -135,7 +159,7 @@ def main() -> None:
         # Create sentence: "The {object} is {attribute_value}."
         sentence = f"The {item['object']} {verb} {attr_value}."
 
-        should_exclude = any(re.search(pattern, sentence) for pattern in EXCLUDE_REGEXPS)
+        should_exclude = any(pattern.search(sentence) for pattern in exclude_patterns)
         if should_exclude:
             print(f"Excluding sentence due to regex match: {sentence}")
             continue

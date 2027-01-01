@@ -182,6 +182,59 @@ class TokenizationPipelineTests(unittest.TestCase):
             self.assertIn("Stream byte target must be a positive integer", result.stderr)
             self.assertFalse((experiment / "stream.txt").exists())
 
+    def test_exclusion_patterns_are_configurable(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            experiment = make_experiment(Path(temp_dir), "experiment", "items-3x2.csv")
+            config_path = experiment / "config.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            config["data"].update(include_negatives=True, stream_byte_target=5000)
+            stream_path = experiment / "stream.txt"
+            for patterns in (None, [], ["marble.*rectangular", "book.*blue"]):
+                with self.subTest(patterns=patterns):
+                    if patterns is None:
+                        config["data"].pop("exclude_regexps", None)
+                    else:
+                        config["data"]["exclude_regexps"] = patterns
+                    config_path.write_text(json.dumps(config), encoding="utf-8")
+                    run_script("create_data.py", "--experiment-dir", str(experiment))
+                    stream = stream_path.read_text(encoding="utf-8")
+                    if patterns == []:
+                        self.assertRegex(stream, r"marble.*rectangular")
+                    else:
+                        self.assertNotRegex(stream, r"marble.*rectangular")
+                        if patterns is not None:
+                            self.assertNotRegex(stream, r"book.*blue")
+                    self.assertGreaterEqual(len(stream_path.read_bytes()), 5000)
+
+            config["data"]["exclude_regexps"] = [" is "]
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            run_script("create_data.py", "--experiment-dir", str(experiment))
+            stream = stream_path.read_text(encoding="utf-8")
+            self.assertIn(" isn't ", stream)
+            self.assertNotIn(" is ", stream)
+
+    def test_invalid_or_exhaustive_exclusions_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            experiment = make_experiment(Path(temp_dir), "experiment", "items-3x2.csv")
+            config_path = experiment / "config.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            for value, message in (
+                ("marble", "must be a list of strings"),
+                ([1], "must be a list of strings"),
+                (["["], "Invalid regex"),
+                (["^The "], "exclude every possible sentence"),
+            ):
+                with self.subTest(value=value):
+                    config["data"]["exclude_regexps"] = value
+                    config_path.write_text(json.dumps(config), encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(ROOT / "create_data.py"), "--experiment-dir", str(experiment)],
+                        cwd=ROOT, text=True, capture_output=True, timeout=10,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                    self.assertFalse((experiment / "stream.txt").exists())
+
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 is unavailable")
     def test_powershell_wrapper_uses_selected_experiment(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
