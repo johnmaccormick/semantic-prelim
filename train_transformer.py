@@ -9,11 +9,13 @@ import json
 import torch
 from tokenizers import Tokenizer
 
-from config_utils import add_experiment_argument, load_config, new_run_id, save_config_copy
+from config_utils import (
+    add_experiment_argument,
+    load_config,
+    new_run_id,
+    save_config_copy,
+)
 from seed_utils import get_seed, seed_everything
-from student_checks import IncompleteTodoError
-from transformer_helper import load_token_ids, resolve_data_paths, resolve_device
-from transformer_model import TinyTransformerLM
 from train_transformer_helpers import (
     apply_config_overrides,
     build_prompt,
@@ -23,6 +25,8 @@ from train_transformer_helpers import (
     save_generated_text,
     save_loss_history,
 )
+from transformer_helper import load_token_ids, resolve_data_paths, resolve_device
+from transformer_model import TinyTransformerLM
 
 
 def get_batch(
@@ -50,15 +54,8 @@ def get_batch(
     starts = torch.randint(0, max_start, (batch_size,))
     x = torch.stack([data[i: i + block_size]
                     for i in starts])  # shape: [batch_size, block_size]
-    # @SOLUTION_START
     y = torch.stack([data[i + 1: i + block_size + 1]
                     for i in starts])  # shape: [batch_size, block_size]
-    # @SOLUTION_END
-    # @STUDENT_START
-    # # TODO: Change the line below to create `y` as the target tokens corresponding to `x`.
-    # y = torch.zeros_like(x)  # placeholder, replace with correct target tokens
-    # raise IncompleteTodoError() # delete this line when you implement the TODO above
-    # @STUDENT_END
 
     return x.to(device), y.to(device)
 
@@ -121,10 +118,6 @@ def load_training_context(args: argparse.Namespace) -> dict[str, object]:
             f"prompt_length={settings.generation.prompt_length} exceeds token count={len(token_ids)}."
         )
 
-    # @STUDENT_START
-    # # TODO: Write a description each parameter of this constructor in your own words.
-    # raise IncompleteTodoError() # delete this line when you implement the TODO above
-    # @STUDENT_END
     model = TinyTransformerLM(
         vocab_size=vocab_size,
         block_size=settings.model.block_size,
@@ -195,11 +188,6 @@ def run_training_loop(context: dict[str, object]) -> tuple[list[tuple[int, float
             device=settings.device,
         )
 
-        # @STUDENT_START
-        # # TODO: Add comments stating where and how this loss is computed.
-        # # Describe what loss function is used and how it works in your own words.
-        # raise IncompleteTodoError() # delete this line when you implement the TODO above
-        # @STUDENT_END
         _, loss = model(xb, yb)
         assert loss is not None
 

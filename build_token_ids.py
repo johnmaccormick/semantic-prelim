@@ -20,7 +20,7 @@ def main() -> None:
 
     for script, action in STEPS:
         result = subprocess.run(
-            [sys.executable, str(PROJECT_ROOT / script), "--experiment-dir", str(args.experiment_dir)]
+            [sys.executable, str(PROJECT_ROOT / script), "--experiment-dir", str(args.experiment_dir)], check=False
         )
         if result.returncode != 0:
             sys.exit(f"Failed to {action} (exit code {result.returncode}).")

@@ -8,12 +8,10 @@ from pathlib import Path
 import torch
 from tokenizers import Tokenizer
 
-from student_checks import IncompleteTodoError
 from config_utils import add_experiment_argument, new_run_id
+from train_transformer_helpers import build_prompt, save_generated_text
 from transformer_helper import find_latest_checkpoint, resolve_device
 from transformer_model import TinyTransformerLM
-from train_transformer_helpers import build_prompt, save_generated_text
-
 
 DEFAULT_MAX_NEW_TOKENS = 50
 
@@ -22,24 +20,8 @@ def get_first_token_top_probabilities(model, tokenizer, prompt, top_k=10):
     """Get the top probabilities for the first token in the prompt."""
     ctx_tokens = prompt[:, -model.block_size:]
 
-    # @SOLUTION_START
     logits, _ = model(ctx_tokens)
     next_token_logits = logits[:, -1, :]
-    # @SOLUTION_END
-    # @STUDENT_START
-    # # TODO: Replace the right hand side of the assignment statement to
-    # # compute logits from ctx_tokens.
-    # logits, _ = None, None
-    # raise IncompleteTodoError() # delete this line when you implement the TODO above
-    # # TODO: Replace the right hand side of the assignment statement to
-    # # extract the logits for the next token from the logits tensor.
-    # # The logits tensor has shape (batch_size, sequence_length, vocab_size),
-    # # and you want to extract the logits for the last token
-    # # in the sequence. The resulting next_token_logits tensor should have
-    # # shape (batch_size, vocab_size).
-    # next_token_logits = None
-    # raise IncompleteTodoError() # delete this line when you implement the TODO above
-    # @STUDENT_END
 
     probs = torch.softmax(next_token_logits, dim=-1)
     k = min(int(top_k), int(probs.shape[-1]))
@@ -61,16 +43,7 @@ def generate_text_from_prompt(args, model, tokenizer, prompt, max_new_tokens):
             first_token_top10 = get_first_token_top_probabilities(
                 model, tokenizer, prompt, top_k=10)
 
-        # @SOLUTION_START
         generated = model.generate(prompt, max_new_tokens=max_new_tokens)
-        # @SOLUTION_END
-        # @STUDENT_START
-        # # TODO: Replace the right hand side of the assignment statement with code
-        # # that will generate new tokens from the model, starting with the prompt
-        # # and producing at most max_new_tokens tokens.
-        # generated = []  # Replace this line
-        # raise IncompleteTodoError() # delete this line when you implement the TODO above
-        # @STUDENT_END
 
         generated_ids = generated[0].tolist()
         if args.token_separator == "":

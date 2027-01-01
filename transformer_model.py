@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
-
-from student_checks import IncompleteTodoError
+from torch import nn
 
 
 class TransformerBlock(nn.Module):
@@ -24,33 +22,13 @@ class TransformerBlock(nn.Module):
     ) -> None:
         super().__init__()
         self.ln1 = nn.LayerNorm(n_embd)
-        # @SOLUTION_START
         self.attn = nn.MultiheadAttention(n_embd, n_heads, batch_first=True)
-        # @SOLUTION_END
-        # @STUDENT_START
-        # # TODO: Implement the multi-head self-attention layer.
-        # # Hint: Use nn.MultiheadAttention with batch_first=True.
-        # raise IncompleteTodoError() # delete this line when you implement the TODO
-        # self.attn = None  # Replace with actual attention layer.
-        # @STUDENT_END
         self.ln2 = nn.LayerNorm(n_embd)
         self.ff = nn.Sequential(
-            # @SOLUTION_START
             nn.Linear(n_embd, mlp_multiplier * n_embd),
             nn.ReLU(),
             nn.Linear(mlp_multiplier * n_embd, n_embd),
-            # @SOLUTION_END
-            # @STUDENT_START
-            # # TODO: Fill in the dimensions of the linear layers.
-            # # Each occurrence of None should be replaced.
-            # nn.Linear(None, None),
-            # nn.ReLU(),
-            # nn.Linear(None, None),
-            # @STUDENT_END
         )
-        # @STUDENT_START
-        # raise IncompleteTodoError() # delete this line when you implement the TODO above
-        # @STUDENT_END
         self.register_buffer(
             "causal_mask",
             torch.triu(torch.ones(block_size, block_size,
@@ -65,24 +43,10 @@ class TransformerBlock(nn.Module):
         attn_input = self.ln1(x)
         attn_out, _ = self.attn(attn_input, attn_input,
                                 attn_input, attn_mask=mask)
-        # @STUDENT_START
-        # # TODO: Explain in your own words why we don't just
-        # # set `x = attn_out` here. What is the technical term
-        # # for this kind of connection?
-        # raise IncompleteTodoError() # delete this line when you implement the TODO
-        # @STUDENT_END
         x = x + attn_out
 
         ff_input = self.ln2(x)
-        # @SOLUTION_START
         x = x + self.ff(ff_input)
-        # @SOLUTION_END
-        # @STUDENT_START
-        # # TODO: Replace None with an expression that updates x with
-        # # the output of the feed forward network.
-        # raise IncompleteTodoError() # delete this line when you implement the TODO
-        # x = x + None  # Replace with actual feed-forward output.
-        # @STUDENT_END
         return x
 
 
@@ -114,15 +78,7 @@ class TinyTransformerLM(nn.Module):
             ]
         )
         self.ln_final = nn.LayerNorm(n_embd)
-        # @SOLUTION_START
         self.lm_unembedding = nn.Linear(n_embd, vocab_size)
-        # @SOLUTION_END
-        # @STUDENT_START
-        # # TODO: Fill in the dimensions of the language model unembedding.
-        # # Each occurrence of None should be replaced.
-        # raise IncompleteTodoError() # delete this line when you implement the TODO
-        # self.lm_unembedding = nn.Linear(None, None)
-        # @STUDENT_END
 
     def forward(
         self,
@@ -134,17 +90,9 @@ class TinyTransformerLM(nn.Module):
         positions = torch.arange(seq_len, device=idx.device)
 
         x = self.token_emb(idx) + self.pos_emb(positions)[None, :, :]
-        # @SOLUTION_START
         for block in self.blocks:
             x = block(x)
         x = self.ln_final(x)
-        # @SOLUTION_END
-        # @STUDENT_START
-        # # TODO: Implement the forward pass for the attention blocks
-        # # and final layer normalization. About three lines of code
-        # # will be needed here.
-        # raise IncompleteTodoError() # delete this line when you implement the TODO
-        # @STUDENT_END
 
         logits = self.lm_unembedding(x)
 
@@ -166,14 +114,6 @@ class TinyTransformerLM(nn.Module):
             Tensor of shape (batch_size, current_seq_len + max_new_tokens) containing the 
             generated token IDs.
         """
-        # @STUDENT_START
-        # # TODO: The shapes of the tensors in this method are hard to follow.
-        # # Write out the exact content of every local variable for the first
-        # # iteration of the for loop when the input idx has shape (1, 1) and
-        # # contains the token ID 5 (corresponding to "The").
-        # # Include your results in comments below.
-        # raise IncompleteTodoError() # delete this line when you implement the TODO
-        # @STUDENT_END
         for _ in range(max_new_tokens):
             # shape (batch_size, block_size),
             #    or (batch_size, current_seq_len) if current_seq_len < block_size
