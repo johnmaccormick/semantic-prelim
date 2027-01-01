@@ -24,12 +24,16 @@ for a transformer model, after suitable tokenization.
 
 import argparse
 import csv
-from seed_utils import make_rng
+import re
+
 from config_utils import add_experiment_argument, load_config
+from seed_utils import make_rng
 
 # Constants
 OUTPUT_FILENAME = 'stream.txt'
 STREAM_BYTE_TARGET = 1024  # 1 KiB
+
+EXCLUDE_REGEXPS = [r"marble.*rectangular"]  # Example regex patterns to exclude certain combinations
 
 
 def parse_args() -> argparse.Namespace:
@@ -130,6 +134,11 @@ def main() -> None:
 
         # Create sentence: "The {object} is {attribute_value}."
         sentence = f"The {item['object']} {verb} {attr_value}."
+
+        should_exclude = any(re.search(pattern, sentence) for pattern in EXCLUDE_REGEXPS)
+        if should_exclude:
+            print(f"Excluding sentence due to regex match: {sentence}")
+            continue
 
         stream.append(sentence)
         stream_length += len(sentence) + 1  # +1 for newline
