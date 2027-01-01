@@ -148,6 +148,13 @@ def main() -> None:
         if should_exclude:
             num_excluded += 1   
             print(f"Excluding sentence due to regex match (excluded {num_excluded}/{num_sentences}): {sentence}")
+            excluded_proportion = num_excluded / num_sentences if num_sentences > 0 else 0
+            if excluded_proportion > 0.9 and num_sentences > 1000:
+                raise RuntimeError(
+                    f"Too many sentences excluded by regex patterns. "
+                    f"Excluded {num_excluded} out of {num_sentences} sentences "
+                    f"({excluded_proportion:.2%}). Consider adjusting your regex patterns."
+                )
             continue
 
         stream.append(sentence)

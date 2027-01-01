@@ -191,9 +191,7 @@ class TokenizationPipelineTests(unittest.TestCase):
             stream_path = experiment / "stream.txt"
             for patterns in (None, [], ["marble.*rectangular", "book.*blue"]):
                 with self.subTest(patterns=patterns):
-                    if patterns is None:
-                        config["data"].pop("exclude_regexps", None)
-                    else:
+                    if patterns is not None:
                         config["data"]["exclude_regexps"] = patterns
                     config_path.write_text(json.dumps(config), encoding="utf-8")
                     run_script("create_data.py", "--experiment-dir", str(experiment))
@@ -222,7 +220,7 @@ class TokenizationPipelineTests(unittest.TestCase):
                 ("marble", "must be a list of strings"),
                 ([1], "must be a list of strings"),
                 (["["], "Invalid regex"),
-                (["^The "], "exclude every possible sentence"),
+                (["^The "], "Too many sentences excluded by regex patterns"),
             ):
                 with self.subTest(value=value):
                     config["data"]["exclude_regexps"] = value
