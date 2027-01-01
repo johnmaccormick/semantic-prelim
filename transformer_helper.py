@@ -9,8 +9,11 @@ from pathlib import Path
 import torch
 
 
-def resolve_device(device_setting: str) -> str:
+
+def resolve_device(device_setting: str | None) -> str:
     """Resolve the device to use for training."""
+    if device_setting is None:
+        device_setting = "auto"
     normalized = device_setting.strip().lower()
     if normalized == "auto":
         return "cuda" if torch.cuda.is_available() else "cpu"

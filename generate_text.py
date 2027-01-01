@@ -7,7 +7,7 @@ import argparse
 import torch
 from tokenizers import Tokenizer
 
-from config_utils import add_experiment_argument, new_run_id
+from config_utils import add_checkpoint_argument, add_experiment_argument, new_run_id
 from generate_text_helpers import (
     DEFAULT_MAX_NEW_TOKENS,
     PreppedTransformer,
@@ -90,12 +90,7 @@ def parse_args():
         description="Generate text from a saved tiny transformer checkpoint."
     )
     add_experiment_argument(parser)
-    parser.add_argument(
-        "-c",
-        "--checkpoint",
-        default=None,
-        help="Path to checkpoint file. Defaults to the latest in the experiment.",
-    )
+    add_checkpoint_argument(parser)
     parser.add_argument(
         "-p",
         "--prompt",
@@ -126,6 +121,7 @@ def parse_args():
         help="Print the top 10 token probabilities for the first generated token.",
     )
     return parser.parse_args()
+
 
 
 

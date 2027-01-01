@@ -21,6 +21,7 @@ class PreppedTransformer:
     prompt_text: str
     prompt: torch.Tensor
     max_new_tokens: int
+    token_ids: torch.Tensor
 
 
 def load_checkpoint_and_config(args):
@@ -34,6 +35,9 @@ def load_checkpoint_and_config(args):
         raise FileNotFoundError(f"Checkpoint file not found: {checkpoint_path}")
 
     # Load checkpoint + config
+    # guard against args not having a device attribute (e.g., when called from compute_error_rate.py)
+    if not hasattr(args, "device"):
+        args.device = None
     device = resolve_device(args.device)
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
     config = dict(checkpoint.get("config", {}))
@@ -52,6 +56,13 @@ def prepare_transformer(args) -> PreppedTransformer:
     tokenizer, prompt_text, prompt, max_new_tokens = setup_tokenizer_and_prompt(
         args, device, config, checkpoint
     )
+
+    if "token_ids" not in checkpoint:
+        raise ValueError(
+            "Checkpoint does not contain its training token IDs. Cannot prepare transformer."
+        )
+    token_ids = checkpoint["token_ids"]
+
     return PreppedTransformer(
         checkpoint_path=checkpoint_path,
         device=device,
@@ -61,6 +72,7 @@ def prepare_transformer(args) -> PreppedTransformer:
         prompt_text=prompt_text,
         prompt=prompt,
         max_new_tokens=max_new_tokens,
+        token_ids=token_ids,
     )
 
 
@@ -73,7 +85,7 @@ def setup_tokenizer_and_prompt(args, device, config, checkpoint):
     tokenizer = Tokenizer.from_str(checkpoint["tokenizer_json"])
     token_ids = checkpoint["token_ids"]
     prompt_length = int(config.get("generation", {}).get("prompt_length", 1))
-    prompt_text = args.prompt
+    prompt_text = args.prompt if hasattr(args, "prompt") else None
     prompt, prompt_text = build_prompt(
         tokenizer, token_ids, prompt_length, prompt_text, device
     )
@@ -81,7 +93,7 @@ def setup_tokenizer_and_prompt(args, device, config, checkpoint):
     generation_cfg = dict(config.get("generation", {}))
     max_new_tokens = (
         int(args.max_new_tokens)
-        if args.max_new_tokens is not None
+        if hasattr(args, "max_new_tokens") and args.max_new_tokens is not None
         else int(generation_cfg.get("max_new_tokens", DEFAULT_MAX_NEW_TOKENS))
     )
     return tokenizer, prompt_text, prompt, max_new_tokens

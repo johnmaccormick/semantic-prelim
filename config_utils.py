@@ -21,6 +21,14 @@ def add_experiment_argument(parser: argparse.ArgumentParser) -> None:
         help=f"Experiment directory. Default: {DEFAULT_EXPERIMENT_DIR}",
     )
 
+def add_checkpoint_argument(parser):
+    parser.add_argument(
+        "-c",
+        "--checkpoint",
+        default=None,
+        help="Path to checkpoint file. Defaults to the latest in the experiment.",
+    )
+
 
 def load_config(config_path: str | Path) -> dict[str, Any]:
     """Load experiment configuration from JSON."""
