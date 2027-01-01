@@ -8,7 +8,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from item_data_utils import parse_csv_to_item_data
+from item_data_utils import (
+    calculate_object_probabilities,
+    parse_csv_to_item_data,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +43,30 @@ def make_experiment(root: Path, name: str, csv_name: str, tokenizer_type: str = 
 
 
 class TokenizationPipelineTests(unittest.TestCase):
+    def test_calculate_object_probabilities(self) -> None:
+        top_k_probs = [
+            (1, "silver", 0.20),
+            (2, " blue ", 0.30),
+            (3, "square", 0.10),
+        ]
+
+        result = calculate_object_probabilities(
+            {"silver", "circular"},
+            top_k_probs,
+        )
+
+        self.assertEqual(result["correct_probability"], 0.20)
+        self.assertEqual(result["minimum_correct_probability"], 0.20)
+
+    def test_no_matching_object_probability_returns_zero_minimum(self) -> None:
+        result = calculate_object_probabilities(
+            {"silver", "circular"},
+            [(1, "square", 0.10), (2, "red", 0.05)],
+        )
+
+        self.assertEqual(result["correct_probability"], 0.0)
+        self.assertEqual(result["minimum_correct_probability"], 0.0)
+
     def test_parse_csv_to_item_data_is_reusable(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             experiment = Path(temp_dir)

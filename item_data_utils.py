@@ -47,3 +47,16 @@ def parse_csv_to_item_data(
     attributes = [item for item in items[0] if item != "object"]
     print(f"Attributes available for selection: {attributes}")
     return seed, items, attribute_value_lists, attributes
+
+
+def calculate_object_probabilities(correct_values: set[str], top_k_probs):
+    """Sum matching top-k probability and find the smallest matching probability."""
+    matching_probs = [
+        prob
+        for _, token_text, prob in top_k_probs
+        if token_text.strip() in correct_values
+    ]
+    return {
+        "correct_probability": sum(matching_probs),
+        "minimum_correct_probability": min(matching_probs, default=0.0),
+    }

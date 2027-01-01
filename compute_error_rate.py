@@ -14,7 +14,10 @@ from generate_text_helpers import (
     get_first_token_top_probabilities,
     prepare_transformer,
 )
-from item_data_utils import parse_csv_to_item_data
+from item_data_utils import (
+    calculate_object_probabilities,
+    parse_csv_to_item_data,
+)
 from train_transformer_helpers import build_prompt, save_generated_text
 from transformer_helper import find_latest_checkpoint, resolve_device
 from transformer_model import TinyTransformerLM
@@ -69,29 +72,33 @@ def compute_item_error_rate(pt: PreppedTransformer, args=None):
     #     "marble": {"green", "round"},
     # }
 
-    # Work on a specific object for now. We will generalize the code later.
-    object_ = "coin"
-    print(f"Computing error rates for object: {object_}")
     top_k = 10
-    prompt_text = f"The {object_} is "
-    prompt, prompt_text = build_prompt(
-        pt.tokenizer, pt.token_ids, -1, prompt_text, pt.device
-    )
-    with torch.no_grad():
-        top_k_probs = get_first_token_top_probabilities(
-            pt.model, pt.tokenizer, prompt, top_k=top_k
+    object_results = {}
+    for object_ in dict.fromkeys(item["object"] for item in items):
+        print(f"Computing error rates for object: {object_}")
+        prompt_text = f"The {object_} is "
+        prompt, prompt_text = build_prompt(
+            pt.tokenizer, pt.token_ids, -1, prompt_text, pt.device
         )
-    # print_ranked_token_probs(top_k_probs)
+        with torch.no_grad():
+            top_k_probs = get_first_token_top_probabilities(
+                pt.model, pt.tokenizer, prompt, top_k=top_k
+            )
 
-    correct_prob = 0.0
-    min_correct_prob = 1.0
-    for token_id, token_text, prob in top_k_probs:
-        if token_text in item_attribute_values[object_]:
-            correct_prob += prob
-            min_correct_prob = min(min_correct_prob, prob)
+        object_results[object_] = calculate_object_probabilities(
+            item_attribute_values[object_],
+            top_k_probs,
+        )
+        print(
+            f"Correct probability for {object_}: "
+            f"{object_results[object_]['correct_probability']:.6f}"
+        )
+        print(
+            f"Minimum correct probability for {object_}: "
+            f"{object_results[object_]['minimum_correct_probability']:.6f}"
+        )
 
-    print(f"Correct probability for {object_}: {correct_prob:.6f}")
-    print(f"Minimum correct probability for {object_}: {min_correct_prob:.6f}")
+    return object_results
 
 def print_ranked_token_probs(top_k_probs):
     for rank, (token_id, token_text, prob) in enumerate(top_k_probs, start=1):
