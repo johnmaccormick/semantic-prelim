@@ -4,7 +4,7 @@
     "csv_path": "../../item_metadata/items-10x4.csv",
     "include_negatives": false,
     "stream_byte_target": 2000,
-    "exclude_regexps": [""],
+    "exclude_regexps": [],
     "negation_phrase": "isnt"
   },
   "seed": 1234,

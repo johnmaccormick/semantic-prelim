@@ -1,6 +1,6 @@
 # Fact-learning transformer
 
-In this assignment, the objective is to train a transformer model to learn elementary facts from a knowledge base. The transformer will demonstrate its knowledge by correctly completing partial statements from the knowledge base. We'll call this a _fact-learning transformer_.
+In this experiment, the objective is to train a transformer model to learn elementary facts from a knowledge base. The transformer will demonstrate its knowledge by correctly completing partial statements from the knowledge base. We'll call this a _fact-learning transformer_.
 
 The _knowledge base_ consists of a set of simple statements about the properties of a few common objects. For example, the knowledge base may contain the following statements:
 
@@ -62,44 +62,9 @@ The remainder of this document leads you through the toolchain for building the 
 
 Each experiment has a directory under `data/` containing its `config.json`,
 training stream, tokenizer, encoded IDs, and training results. The default is
-`data/default-expt`; pass `--experiment-dir data/expt2-3x2` to any pipeline
+`data/default-expt`; pass `--experiment-dir data/your-experiment` to any pipeline
 command to select another experiment. Relative experiment paths are interpreted
 from the current working directory.
-
-Set `data.csv_path` in the experiment's `config.json` to the input CSV path,
-relative to the experiment directory (or use an absolute path). Set
-`tokenizer_type` to `simple_words` or `bpe` for that experiment. The example
-configurations use `items-10x4.csv` and `items-3x2.csv`, respectively.
-Set `data.include_negatives` to `true` to include negative statements in the
-training stream; if omitted, it defaults to `false`. The `--include-negatives`
-(`-N`) option on `create_data.py` enables them regardless of the config.
-Set `data.stream_byte_target` to a positive integer to control the approximate
-stream size; it defaults to 1024 bytes. The `--stream-byte-target` (`-n`)
-option overrides the configured value.
-Use `data.exclude_regexps` to list regular expressions matched against complete
-sentences. Matching sentences are omitted from the stream. If omitted, the
-existing default is `["marble.*rectangular"]`; use `[]` to disable exclusions.
-
-With the project dependencies installed in the active Python environment, you
-can run the first three steps together from the project root:
-
-```bash
-python build_token_ids.py
-# Or select another experiment:
-python build_token_ids.py --experiment-dir data/expt2-3x2
-```
-
-On Windows, the equivalent PowerShell script is also available:
-
-```powershell
-.\build_token_ids.ps1
-# Or select another experiment:
-.\build_token_ids.ps1 -ExperimentDir data\expt2-3x2
-```
-
-This overwrites the selected experiment's stream, tokenizer artifacts, and
-encoded IDs. It stops if any step fails. Previously saved training checkpoints
-remain intact.
 
 ### 1. Create the training stream/knowledge base
 
@@ -110,9 +75,11 @@ python create_data.py
 Output:
 
 ```text
-Generated stream with 49 sentences and 1039 bytes
+...
+Attributes available for selection: ['shape', 'color', 'material', 'size']
+Generated stream with 95 sentences and 2010 bytes
 Seed: 1234
-Saved to project-root\data\default-expt\stream.txt
+Saved to C:\Users\jmac\git\semantic-prelim\data\default-expt\stream.txt
 ```
 
 As mentioned above, we refer to the `stream.txt` file as the _training stream_ or _knowledge base_. It begins with something like:
@@ -133,14 +100,14 @@ Output:
 
 ```text
 Tokenizer trained.
-Input: project-root\data\default-expt\stream.txt
+Input: C:\Users\jmac\git\semantic-prelim\data\default-expt\stream.txt
 Tokenizer type: simple_words
-Configured vocab size: 35
-Artifacts written to: project-root\data\default-expt
+Configured vocab size: 37
+Artifacts written to: C:\Users\jmac\git\semantic-prelim\data\default-expt
 Files: vocab.json, tokenizer.json, sample_encoding.txt
 ```
 
-The training stream has been tokenized into a vocabulary of 35 tokens, so that each word in the stream is represented by a unique integer ID. The tokenizer artifacts are saved in the experiment directory. The `vocab.json` file contains the mapping of each token to its integer ID. The `tokenizer.json` file contains the configuration for the tokenizer. The `sample_encoding.txt` file shows a sample encoding of the training stream into token IDs.
+The training stream has been tokenized into a vocabulary of about 37 tokens, so that each word in the stream is represented by a unique integer ID. The tokenizer artifacts are saved in the experiment directory. The `vocab.json` file contains the mapping of each token to its integer ID. The `tokenizer.json` file contains the configuration for the tokenizer. The `sample_encoding.txt` file shows a sample encoding of the training stream into token IDs.
 
 ### 3. Encode the data stream into token IDs
 
@@ -152,31 +119,100 @@ Output:
 
 ```text
 Continuous stream encoding complete.
-Input text file: project-root\data\default-expt\stream.txt
+Input text file: C:\Users\jmac\git\semantic-prelim\data\default-expt\stream.txt
 Tokenizer type: simple_words
-Token count: 441
+Token count: 855
 Dtype: uint16
-Wrote: project-root\data\default-expt\stream_ids.bin
-Wrote: project-root\data\default-expt\stream_ids_meta.json
-Wrote: project-root\data\default-expt\sanity_check.txt
+Wrote: C:\Users\jmac\git\semantic-prelim\data\default-expt\stream_ids.bin
+Wrote: C:\Users\jmac\git\semantic-prelim\data\default-expt\stream_ids_meta.json
+Wrote: C:\Users\jmac\git\semantic-prelim\data\default-expt\sanity_check.txt
 ```
 
 The encoded token IDs are saved in the `stream_ids.bin` file, along with metadata in `stream_ids_meta.json` and a sanity check in `sanity_check.txt`. The `stream_ids.bin` file is stored in a binary format. It is easy for a PyTorch model to import but we cannot easily inspect directly. However, you should examine the other two files to understand their content.
 
-### 4. Train a model on the token IDs
+### Additional details for steps 1–3
 
-**Before training the model, ensure that all TODOs in `transformer_model.py` and `train_transformer.py`have been completed.**
+Skip this section if you are following the default experiment. It is provided for those who want to create their own experiments.
 
-Once the TODOs have been completed, you can train the model with a command such as
+Set `data.csv_path` in the experiment's `config.json` to the input CSV path,
+relative to the experiment directory (or use an absolute path). Set
+`tokenizer_type` to `simple_words`. The alternative is `bpe`, which may be used later for advanced experiments. The example
+configuration uses `items-10x4.csv`.
+Set `data.include_negatives` to `true` to include negative statements in the
+training stream; if omitted, it defaults to `false`. The `--include-negatives`
+(`-N`) option on `create_data.py` enables them regardless of the config.
+Set `data.stream_byte_target` to a positive integer to control the approximate
+stream size; it defaults to 1024 bytes. The `--stream-byte-target` (`-n`)
+option overrides the configured value.
+Use `data.exclude_regexps` to list regular expressions matched against complete
+sentences. Matching sentences are omitted from the stream. Use `[]` to disable exclusions.
+
+### Combining steps 1-3
+
+You can run the first three steps together from the project root:
 
 ```bash
-python -u train_transformer.py --override training.train_steps=1000
+python build_token_ids.py
+# Or select another experiment:
+python build_token_ids.py --experiment-dir data/your-experiment
 ```
+This overwrites the selected experiment's stream, tokenizer artifacts, and
+encoded IDs. It stops if any step fails. Previously saved training checkpoints
+remain intact.
+
+
+
+### 4. Train a model on the token IDs
+
+You can train the model with a command such as
+
+```bash
+python -u train_transformer.py
+```
+
+(The -u option helps on some platforms by allowing you to see the training progress in real time. )
+
+The training script reads the configuration from the experiment's `config.json` file and trains the transformer model on the encoded token IDs. It saves checkpoints, generated text samples, and loss history in the experiment directory.
+
+By default, training uses `data/default-expt/config.json`. The output should be
+similar to the following:
+
+```text
+Config path: C:\Users\jmac\git\semantic-prelim\data\default-expt\config.json
+Experiment directory: C:\Users\jmac\git\semantic-prelim\data\default-expt
+Run ID: 2027-01-01-112853-417231-bf220158
+Device: cpu
+Seed: 1234
+Tokenizer type: simple_words
+Token count: 855
+Vocab size: 37
+Model: layers=2, heads=2, embd=64, mlp_multiplier=4, block_size=32
+step    1 | loss 3.6900
+step   50 | loss 1.7588
+...
+step 1150 | loss 0.4031
+step 1200 | loss 0.3609
+
+Input prompt (first 100 chars): The
+
+Generated sample:
+
+The block is square.
+The block is square.
+The box is brown.
+The key is irregular.
+The marble is small.
+The marble is
+Saved model checkpoint: C:\Users\jmac\git\semantic-prelim\data\default-expt\model-2027-01-01-112853-417231-bf220158.pt
+```
+
+The generated sample is created by using the first token of the training stream as a prompt, unless `generation.prompt_text` is specified in the config file. As we see above, the model is able to generate text that is similar but not identical to the training stream.
+
 
 For another experiment, select the same directory used in steps 1–3:
 
 ```bash
-python train_transformer.py --experiment-dir data/expt2-3x2
+python train_transformer.py --experiment-dir data/your-experiment
 ```
 
 Each run saves a timestamped configuration, model, generated text, and loss
@@ -184,53 +220,11 @@ history in the experiment directory, subject to the `output` settings. The
 checkpoint includes the tokenizer and training token IDs, so it remains usable
 after the stream or tokenizer is regenerated. The training script detects changes
 to the stream or tokenizer since encoding and asks you to encode again.
-Checkpoints created before this layout do not contain those resources and need
-to be retrained for use with the new generation command.
 
-Files from the former `tokenization/` layout are not used automatically;
-rerun steps 1–3 to create current experiment files.
-
-By default, training uses `data/default-expt/config.json`. The output should be
-similar to the following:
-
-```text
-Config path: project-root\data\default-expt\config.json
-Applied overrides:
-  training.train_steps=1000
-Experiment directory: project-root\data\default-expt
-Run ID: 2026-08-06-163725-000000-12345678
-Device: cpu
-Seed: 1234
-Tokenizer type: simple_words
-Token count: 441
-Vocab size: 35
-Model: layers=2, heads=2, embd=64, mlp_multiplier=4, block_size=32
-step    1 | loss 3.7394
-step   50 | loss 1.7575
-step  100 | loss 1.1199
-...
-step 1000 | loss 0.3233
-
-Input prompt (first 100 chars): The
-
-Generated sample:
-
-The coin is circular.
-The cup is medium.
-The block is square.
-The key is silver.
-The block is square.
-The coin is
-Saved model checkpoint: project-root\data\default-expt\model-2026-08-06-163725-000000-12345678.pt
-```
-
-The generated sample is created by using the first token of the training stream as a prompt, unless `generation.prompt_text` is specified in the config file. As we see above, the model is able to generate text that is similar but not identical to the training stream.
 
 ### 5. Generate text using the trained model
 
-**Before generating text, ensure that the TODO in the function `generate_text_from_prompt()`, in file `generate_text.py`, has been completed.**
-
-Once that TODO has been completed, you can generate text using the trained model with a command such as
+You can generate text using the trained model with a command such as
 
 ```bash
 python generate_text.py --prompt 'The key is ' --max-new-tokens 11
@@ -241,10 +235,10 @@ Generation uses the latest checkpoint in the selected experiment. Use
 specific checkpoint. Each generated sample receives its own timestamped
 filename in the selected experiment directory.
 
-Output:
+Typical Output:
 
 ```text
-Checkpoint: project-root\data\default-expt\model-2026-08-06-163725-000000-12345678.pt
+Checkpoint: C:\Users\jmac\git\semantic-prelim\data\default-expt\model-2027-01-01-112853-417231-bf220158.pt
 Device: cpu
 Tokenizer type: simple_words
 Prompt (first 100 chars): The key is
@@ -252,38 +246,37 @@ Prompt (first 100 chars): The key is
 Generated sample:
 
 The key is irregular.
-The coin is circular.
+The marble is small.
 
-Saved generated sample: project-root\data\default-expt\generated_sample-2026-08-06-164853-000000-12345678.txt
-```
+Saved generated sample: C:\Users\jmac\git\semantic-prelim\data\default-expt\generated_sample-2027-01-01-113313-597420-4a00376a.txt```
 
 ### 6. Compute probabilities for the next token
 
-**Before computing probabilities, ensure that the TODOs in the function `get_first_token_top_probabilities()`, in file `generate_text.py`, have been completed.**
-
-Once those TODOs have been completed, you can compute token probabilities with a command such as
+You can compute token probabilities with a command such as
 
 ```bash
 python generate_text.py --prompt 'The key is ' --show-first-token-top10
 ```
 
-Output (excerpt):
+Typical output (excerpt):
 
 ```text
-Checkpoint: project-root\data\default-expt\model-2026-08-06-163725-000000-12345678.pt
+Checkpoint: C:\Users\jmac\git\semantic-prelim\data\default-expt\model-2027-01-01-112853-417231-bf220158.pt
 Device: cpu
 Tokenizer type: simple_words
-Prompt (first 100 chars): The key is 
+Prompt (first 100 chars): The key is
 
 Top 10 next-token probabilities for the first generated token:
- 1. id=21     prob=0.451778 ( 45.18%) token='irregular'
- 2. id=30     prob=0.185252 ( 18.53%) token='silver'
- 3. id=31     prob=0.160769 ( 16.08%) token='small'
- 4. id=27     prob=0.037564 (  3.76%) token='metal'
- 5. id=15     prob=0.021048 (  2.10%) token='circular'
- 6. id=6      prob=0.019516 (  1.95%) token='black'
- 7. id=28     prob=0.014113 (  1.41%) token='rectangular'
- 8. id=32     prob=0.011351 (  1.14%) token='square'
- 9. id=19     prob=0.009534 (  0.95%) token='glass'
-10. id=33     prob=0.008672 (  0.87%) token='wood'
+ 1. id=21     prob=0.377647 ( 37.76%) token='irregular'
+ 2. id=33     prob=0.295065 ( 29.51%) token='small'
+ 3. id=32     prob=0.126475 ( 12.65%) token='silver'
+ 4. id=27     prob=0.067784 (  6.78%) token='metal'
+ 5. id=15     prob=0.029371 (  2.94%) token='circular'
+ 6. id=19     prob=0.023044 (  2.30%) token='glass'
+ 7. id=18     prob=0.009340 (  0.93%) token='cylindrical'
+ 8. id=28     prob=0.009328 (  0.93%) token='plastic'
+ 9. id=35     prob=0.007186 (  0.72%) token='wood'
+10. id=3      prob=0.006139 (  0.61%) token=' '
 ```
+
+As we can see in this example, the true properties of the key (irregular, small, silver, metal) have the highest probabilities, while the false properties have lower probabilities. This indicates that the transformer has approximately learned the correct properties of the key from the knowledge base. But in this example, the distinction between true and false properties is not as large as we would like. For example, metal (true) has 7% probability and circular (false) has 3% probability. So, we may want to train the model for more steps or use a larger model.

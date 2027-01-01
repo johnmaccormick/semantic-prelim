@@ -1,8 +1,11 @@
 {
-  "experiment_name": "default-expt",
+  "experiment_name": "expt7.1",
   "data": {
     "csv_path": "../../item_metadata/items-10x4.csv",
-    "exclude_regexps": ["marble.*rectangular"]
+    "include_negatives": false,
+    "stream_byte_target": 2000,
+    "exclude_regexps": [],
+    "negation_phrase": "isnt"
   },
   "seed": 1234,
   "tokenizer_type": "simple_words",
@@ -16,7 +19,7 @@
   },
   "training": {
     "batch_size": 16,
-    "train_steps": 300,
+    "train_steps": 1200,
     "eval_interval": 50,
     "learning_rate": 0.0003
   },
