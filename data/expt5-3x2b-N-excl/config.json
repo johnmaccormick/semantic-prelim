@@ -3,7 +3,8 @@
   "data": {
     "csv_path": "../../item_metadata/items-3x2b.csv",
     "include_negatives": true,
-    "stream_byte_target": 5000
+    "stream_byte_target": 5000,
+    "exclude_regexps": ["marble.*rectangular"]
   },
   "seed": 1234,
   "tokenizer_type": "simple_words",

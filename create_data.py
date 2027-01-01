@@ -87,7 +87,7 @@ def main() -> None:
     )
     if type(stream_byte_target) is not int or stream_byte_target <= 0:
         raise ValueError("Stream byte target must be a positive integer.")
-    exclude_regexps = config.get("data", {}).get("exclude_regexps", ["marble.*rectangular"])
+    exclude_regexps = config.get("data", {}).get("exclude_regexps", [])
     if not isinstance(exclude_regexps, list) or not all(isinstance(pattern, str) for pattern in exclude_regexps):
         raise ValueError("Experiment config data.exclude_regexps must be a list of strings.")
     try:
@@ -119,31 +119,13 @@ def main() -> None:
     attributes = [item for item in items[0] if item != 'object']
     print(f"Attributes available for selection: {attributes}")
 
-    if exclude_patterns:
-        possible_sentences = (
-            f"The {item['object']} {verb} {value}."
-            for item in items
-            for attribute in attributes
-            for verb, values in (
-                ("is", [item[attribute]]),
-                ("isn't", (
-                    [value for value in attribute_value_lists[attribute] if value != item[attribute]]
-                    if include_negatives else []
-                )),
-            )
-            for value in values
-        )
-        if not any(
-            not any(pattern.search(sentence) for pattern in exclude_patterns)
-            for sentence in possible_sentences
-        ):
-            raise ValueError("Exclusion patterns exclude every possible sentence.")
-
     # Generate stream of sentences
     stream = []
     stream_length = 0
     rng = make_rng(seed)
 
+    num_sentences = 0
+    num_excluded = 0
     while stream_length < stream_byte_target:
         # Pick a random item and attribute
         item = rng.choice(items)
@@ -158,10 +140,12 @@ def main() -> None:
 
         # Create sentence: "The {object} is {attribute_value}."
         sentence = f"The {item['object']} {verb} {attr_value}."
+        num_sentences += 1
 
         should_exclude = any(pattern.search(sentence) for pattern in exclude_patterns)
         if should_exclude:
-            print(f"Excluding sentence due to regex match: {sentence}")
+            num_excluded += 1   
+            print(f"Excluding sentence due to regex match (excluded {num_excluded}/{num_sentences}): {sentence}")
             continue
 
         stream.append(sentence)
