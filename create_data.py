@@ -18,6 +18,8 @@ The coin isn't rectangular.
 The book isn't silver.
 The coin isn't paper.
 
+Regular expressions may be used to prevent sentences from being included in the stream. For example, a regex like "marble.*rectangular" would exclude any sentence that mentions a marble object and the rectangular attribute value.
+
 The intention is that the stream of sentences will be used as a training stream
 for a transformer model, after suitable tokenization.
 """
@@ -30,8 +32,8 @@ from config_utils import add_experiment_argument, load_config
 from seed_utils import make_rng
 
 # Constants
-OUTPUT_FILENAME = 'stream.txt'
-STREAM_BYTE_TARGET = 1024  # 1 KiB
+DEFAULT_OUTPUT_FILENAME = 'stream.txt'
+DEFAULT_STREAM_BYTE_TARGET = 1024  # 1 KiB
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create a data stream for training.")
@@ -83,7 +85,7 @@ def main() -> None:
     stream_byte_target = (
         args.stream_byte_target
         if args.stream_byte_target is not None
-        else config.get("data", {}).get("stream_byte_target", STREAM_BYTE_TARGET)
+        else config.get("data", {}).get("stream_byte_target", DEFAULT_STREAM_BYTE_TARGET)
     )
     if type(stream_byte_target) is not int or stream_byte_target <= 0:
         raise ValueError("Stream byte target must be a positive integer.")
@@ -152,7 +154,7 @@ def main() -> None:
         stream_length += len(sentence) + 1  # +1 for newline
 
     # Write to file
-    output_path = experiment_dir / OUTPUT_FILENAME
+    output_path = experiment_dir / DEFAULT_OUTPUT_FILENAME
     with open(output_path, 'w', newline='\n', encoding='utf-8') as f:
         for sentence in stream:
             f.write(sentence + '\n')
