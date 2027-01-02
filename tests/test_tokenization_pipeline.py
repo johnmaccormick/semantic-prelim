@@ -8,6 +8,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from run_seed_variability import (
+    average_object_probability,
+    set_config_seed,
+    summarize_runs,
+)
+
 from item_data_utils import (
     calculate_object_probabilities,
     parse_csv_to_item_data,
@@ -42,6 +48,53 @@ def make_experiment(root: Path, name: str, csv_name: str, tokenizer_type: str = 
 
 
 class TokenizationPipelineTests(unittest.TestCase):
+    def test_set_config_seed_updates_experiment_config(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            experiment = make_experiment(
+                Path(temp_dir),
+                "experiment",
+                "items-3x2.csv",
+            )
+
+            set_config_seed(experiment, 777)
+
+            config = json.loads((experiment / "config.json").read_text(encoding="utf-8"))
+            self.assertEqual(config["seed"], 777)
+
+    def test_seed_variability_summary_averages_runs_and_objects(self) -> None:
+        runs = [
+            {
+                "seed": 1234,
+                "average_correct_probability": 0.6,
+                "object_results": {
+                    "coin": {"correct_probability": 0.6},
+                    "book": {"correct_probability": 0.8},
+                },
+            },
+            {
+                "seed": 2345,
+                "average_correct_probability": 0.4,
+                "object_results": {
+                    "coin": {"correct_probability": 0.4},
+                    "book": {"correct_probability": 0.6},
+                },
+            },
+        ]
+
+        self.assertEqual(
+            average_object_probability(runs[0]["object_results"]),
+            0.7,
+        )
+        summary = summarize_runs(runs)
+        self.assertEqual(
+            summary["average_correct_probability_across_seeds"],
+            0.5,
+        )
+        self.assertEqual(
+            summary["object_average_correct_probabilities"],
+            {"book": 0.7, "coin": 0.5},
+        )
+
     def test_calculate_object_probabilities(self) -> None:
         top_k_probs = [
             (1, "silver", 0.20),
