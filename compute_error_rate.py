@@ -18,7 +18,7 @@ from item_data_utils import (
 )
 from train_transformer_helpers import build_prompt
 
-VERBOSE = True
+VERBOSE = False
 
 
 def parse_args():

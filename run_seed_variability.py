@@ -13,7 +13,6 @@ from config_utils import (
     load_config,
 )
 
-
 DEFAULT_SEEDS = [1234, 2345, 3456]
 
 

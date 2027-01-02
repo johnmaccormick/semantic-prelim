@@ -7,7 +7,7 @@
     "exclude_regexps": [],
     "negation_phrase": "isnt"
   },
-  "seed": 1234,
+  "seed": 3456,
   "tokenizer_type": "simple_words",
   "device": "auto",
   "model": {
