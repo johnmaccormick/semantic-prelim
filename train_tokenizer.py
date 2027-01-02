@@ -1,3 +1,4 @@
+# Authored by John MacCormick with assistance from GitHub Copilot. (c) 2027 MIT License.
 """Train a tokenizer for a continuous stream of text.
 
 The tokenizer can be created in one of two modes: bpe or simple_words. 

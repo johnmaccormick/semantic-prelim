@@ -1,3 +1,4 @@
+# Authored by John MacCormick with assistance from GitHub Copilot. (c) 2027 MIT License.
 """
 Train a tiny causal decoder transformer using a JSON config file.
 """

@@ -1,3 +1,4 @@
+# Authored by John MacCormick with assistance from GitHub Copilot. (c) 2027 MIT License.
 """Create the training stream, train the tokenizer and encode the stream IDs."""
 
 import argparse

@@ -1,3 +1,4 @@
+# Authored by John MacCormick with assistance from GitHub Copilot. (c) 2027 MIT License.
 """Utility functions for setting and managing random seeds."""
 
 import os

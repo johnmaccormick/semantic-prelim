@@ -1,3 +1,4 @@
+# Authored by John MacCormick with assistance from GitHub Copilot. (c) 2027 MIT License.
 from dataclasses import dataclass
 from pathlib import Path
 

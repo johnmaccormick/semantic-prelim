@@ -1,3 +1,4 @@
+# Authored by John MacCormick with assistance from GitHub Copilot. (c) 2027 MIT License.
 """Create a data stream for training.
 
 Reads a CSV file whose first few lines might be something like:

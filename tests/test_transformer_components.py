@@ -1,3 +1,4 @@
+# Authored by John MacCormick with assistance from GitHub Copilot. (c) 2027 MIT License.
 """
 Unit tests for transformer_model, transformer_io, and train_transformer utilities.
 Run with:

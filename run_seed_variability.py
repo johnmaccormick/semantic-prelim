@@ -1,3 +1,4 @@
+# Authored by John MacCormick with assistance from GitHub Copilot. (c) 2027 MIT License.
 """Run the default experiment with several seeds and summarize correctness."""
 
 import argparse
