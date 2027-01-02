@@ -1,0 +1,6 @@
+object,shape,color,material,size
+coin,round,silver,metal,small
+marble,round,transparent,glass,small
+box,rectangular,brown,wood,large
+button,round,brown,wood,small
+window,rectangular,transparent,glass,large

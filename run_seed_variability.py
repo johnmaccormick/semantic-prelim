@@ -14,7 +14,7 @@ from config_utils import (
     load_config,
 )
 
-DEFAULT_SEEDS = [1234, 2345, 3456]
+DEFAULT_SEEDS = [1234, 1235, 1236, 1237, 1238]
 
 
 def parse_args() -> argparse.Namespace:
@@ -31,7 +31,7 @@ def parse_args() -> argparse.Namespace:
         nargs="+",
         type=int,
         default=DEFAULT_SEEDS,
-        help="Random seeds to run. Default: 1234 2345 3456",
+        help="Random seeds to run. Default: 1234 1235 1236 1237 1238",
     )
     return parser.parse_args()
 
@@ -57,17 +57,17 @@ def run_pipeline(experiment_dir: Path) -> None:
 
 
 def evaluate_checkpoint(experiment_dir: Path, checkpoint: Path):
-    import compute_error_rate
+    import compute_correctness_prob
     from generate_text_helpers import prepare_transformer
 
-    compute_error_rate.VERBOSE = False
+    compute_correctness_prob.VERBOSE = False
     args = SimpleNamespace(
         experiment_dir=experiment_dir,
         checkpoint=str(checkpoint),
         device=None,
     )
     pt = prepare_transformer(args)
-    return compute_error_rate.compute_item_error_rate(pt, args)
+    return compute_correctness_prob.compute_item_correctness_prob(pt, args)
 
 
 def average_object_probability(object_results: dict[str, dict[str, float]]) -> float:
@@ -155,6 +155,7 @@ def main() -> None:
     from transformer_helper import find_latest_checkpoint
 
     run_results = []
+    original_config_seed = load_config(config_path).get("seed", None)
     for seed in seeds:
         print(f"\nRunning seed {seed}")
         set_config_seed(experiment_dir, seed)
@@ -188,6 +189,9 @@ def main() -> None:
         "\nAverage correct probability across seeds: "
         f"{overall_average:.6f}"
     )
+    # restore seed in config.json to original value
+    if original_config_seed is not None:
+        set_config_seed(experiment_dir, original_config_seed)
 
 
 if __name__ == "__main__":

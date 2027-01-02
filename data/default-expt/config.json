@@ -1,13 +1,13 @@
 {
-  "experiment_name": "expt7.1",
+  "experiment_name": "default",
   "data": {
-    "csv_path": "../../item_metadata/items-10x4.csv",
+    "csv_path": "../../item_metadata/items-6x4.csv",
     "include_negatives": false,
-    "stream_byte_target": 2000,
+    "stream_byte_target": 10000,
     "exclude_regexps": [],
     "negation_phrase": "isnt"
   },
-  "seed": 3456,
+  "seed": 1234,
   "tokenizer_type": "simple_words",
   "device": "auto",
   "model": {

@@ -32,7 +32,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def compute_item_error_rate(pt: PreppedTransformer, args=None):
+def compute_item_correctness_prob(pt: PreppedTransformer, args=None):
     if args is None:
         args = parse_args()
     experiment_dir = args.experiment_dir.resolve()
@@ -64,7 +64,7 @@ def compute_item_error_rate(pt: PreppedTransformer, args=None):
     object_results = {}
     for object_ in item_attribute_values:  # noqa: PLC0206
         if VERBOSE:
-            print(f"Computing error rates for object: {object_}")
+            print(f"Computing correctness probabilities for object: {object_}")
         prompt_text = f"The {object_} is "
         prompt, prompt_text = build_prompt(
             pt.tokenizer, pt.token_ids, -1, prompt_text, pt.device
@@ -80,11 +80,11 @@ def compute_item_error_rate(pt: PreppedTransformer, args=None):
         )
         if VERBOSE:
             print(
-                f"Correct probability for {object_}: "
+                f"Correctness probability for {object_}: "
                 f"{object_results[object_]['correct_probability']:.6f}"
             )
             print(
-                f"Minimum correct probability for {object_}: "
+                f"Minimum correctness probability for {object_}: "
                 f"{object_results[object_]['minimum_correct_probability']:.6f}"
             )
 
@@ -102,7 +102,7 @@ def print_ranked_token_probs(top_k_probs):
 def main():
     args = parse_args()
     pt: PreppedTransformer = prepare_transformer(args)
-    object_results = compute_item_error_rate(pt, args)
+    object_results = compute_item_correctness_prob(pt, args)
     avg_correct_prob = (
         sum(result["correct_probability"] for result in object_results.values())
         / len(object_results)
@@ -115,8 +115,8 @@ def main():
         else 0
     )
 
-    print(f"Average correct probability: {avg_correct_prob:.6f}")
-    print(f"Minimum correct probability: {min_correct_prob:.6f}")
+    print(f"Average correctness probability: {avg_correct_prob:.6f}")
+    print(f"Minimum correctness probability: {min_correct_prob:.6f}")
 
 
 if __name__ == "__main__":

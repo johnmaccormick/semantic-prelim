@@ -1,4 +1,4 @@
-# Fact-learning transformer
+# Baseline Fact-learning transformer experiment
 
 In this experiment, the objective is to train a transformer model to learn elementary facts from a knowledge base. The transformer will demonstrate its knowledge by correctly completing partial statements from the knowledge base. We'll call this a _fact-learning transformer_.
 
@@ -248,7 +248,8 @@ Generated sample:
 The key is irregular.
 The marble is small.
 
-Saved generated sample: C:\Users\jmac\git\semantic-prelim\data\default-expt\generated_sample-2027-01-01-113313-597420-4a00376a.txt```
+Saved generated sample: C:\Users\jmac\git\semantic-prelim\data\default-expt\generated_sample-2027-01-01-113313-597420-4a00376a.txt
+```
 
 ### 6. Compute probabilities for the next token
 
@@ -280,3 +281,37 @@ Top 10 next-token probabilities for the first generated token:
 ```
 
 As we can see in this example, the true properties of the key (irregular, small, silver, metal) have the highest probabilities, while the false properties have lower probabilities. This indicates that the transformer has approximately learned the correct properties of the key from the knowledge base. But in this example, the distinction between true and false properties is not as large as we would like. For example, metal (true) has 7% probability and circular (false) has 3% probability. So, we may want to train the model for more steps or use a larger model.
+
+### 6. Compute correctness probabilities
+
+In the above example, the probability of completing the phrase "The key is" with a correct property (irregular, small, silver, metal) is 37.76% + 29.51% + 12.65% + 6.78% = 86.7%. The script `compute_correctness_prob.py` computes the correctness probabilities for all objects in the knowledge base and reports the average and minimum correctness probabilities. This allows us to assess how well the transformer has learned the knowledge base.
+
+You can run this script with a command such as
+
+```bash
+python compute_correctness_prob.py --experiment-dir data/default-expt
+```
+
+Typical output:
+
+```text
+Attributes available for selection: ['shape', 'color', 'material', 'size']
+Average correctness probability: 0.949643
+Minimum correctness probability: 0.092553
+```
+
+### 7. Run multiple seeds to assess variability
+
+To assess the variability of the model's performance, you can run the experiment with multiple different random seeds. This helps to understand how sensitive the model is to the initial conditions, Including the randomly generated data in this case. You can run the script `run_seed_variability.py` with a command such as
+
+```bash
+python run_seed_variability.py --experiment-dir data/default-expt --seeds 1234 5678 9012
+```
+
+The results are saved in the experiment directory as `seed_variability_results.csv`. Comment on whether you think the results are consistent across seeds, and whether the average correctness probability is acceptable.
+
+
+### 8. Explore a little
+
+To complete the baseline fact-learning transformer experiment, run some of the above experiments using a more challenging set of items, such as `items-10x4.csv`, which is provided in the `item_metadata` directory. Vary at least one parameter such as the number of training steps, the learning rate, or aspects of the model architecture such as the number of heads or number of layers. Try to find a setting that produces reasonably consistent correctness probabilities across seeds. If you are unable to do so within one or two hours of experimentation, terminate the experiment. In any case, report your findings in a brief summary.
+
