@@ -13,7 +13,6 @@ from item_data_utils import (
     parse_csv_to_item_data,
 )
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -276,7 +275,7 @@ class TokenizationPipelineTests(unittest.TestCase):
                     config_path.write_text(json.dumps(config), encoding="utf-8")
                     result = subprocess.run(
                         [sys.executable, str(ROOT / "create_data.py"), "--experiment-dir", str(experiment)],
-                        cwd=ROOT, text=True, capture_output=True, timeout=10,
+                        check=False, cwd=ROOT, text=True, capture_output=True, timeout=10,
                     )
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(message, result.stderr)
@@ -346,7 +345,7 @@ class TokenizationPipelineTests(unittest.TestCase):
                     "pwsh", "-NoProfile", "-File", str(ROOT / "build_token_ids.ps1"),
                     "-ExperimentDir", str(root / "missing"),
                 ],
-                cwd=root, env=env, text=True, capture_output=True,
+                check=False, cwd=root, env=env, text=True, capture_output=True,
             )
             self.assertNotEqual(missing.returncode, 0)
             self.assertIn("Failed to create the training stream", missing.stderr)

@@ -1,8 +1,6 @@
 import argparse
-from pathlib import Path
 
 import torch
-from tokenizers import Tokenizer
 
 from config_utils import (
     add_checkpoint_argument,
@@ -18,9 +16,9 @@ from item_data_utils import (
     calculate_object_probabilities,
     parse_csv_to_item_data,
 )
-from train_transformer_helpers import build_prompt, save_generated_text
-from transformer_helper import find_latest_checkpoint, resolve_device
-from transformer_model import TinyTransformerLM
+from train_transformer_helpers import build_prompt
+
+VERBOSE = True
 
 
 def parse_args():
@@ -41,9 +39,7 @@ def compute_item_error_rate(pt: PreppedTransformer, args=None):
     csv_setting = config.get("data", {}).get("csv_path")
     if not isinstance(csv_setting, str) or not csv_setting:
         raise ValueError("Experiment config must specify data.csv_path.")
-    _, items, _, _ = parse_csv_to_item_data(
-        args, experiment_dir, config, csv_setting
-    )
+    _, items, _, _ = parse_csv_to_item_data(args, experiment_dir, config, csv_setting)
 
     # Example of items list:
     # [
@@ -52,19 +48,10 @@ def compute_item_error_rate(pt: PreppedTransformer, args=None):
     #     {"object": "marble", "color": "green", "shape": "round"},
     # ]
 
-    # Make a dictionary mapping each object to its properties (color, shape, etc.)
-    item_properties = {item["object"]: {k: v for k, v in item.items() if k != "object"} for item in items}
-
-    # Example of item_properties:
-    # {
-    #     "coin": {"color": "silver", "shape": "round"},
-    #     "book": {"color": "blue", "shape": "rectangular"},
-    #     "marble": {"color": "green", "shape": "round"},
-    # }
-
     # Make a dictionary mapping each object to a set of its attribute values
-    item_attribute_values = {item["object"]: set(v for k, v in item.items() if k != "object") for item in items}
-
+    item_attribute_values = {
+        item["object"]: {v for k, v in item.items() if k != "object"} for item in items
+    }
     # Example of item_attribute_values:
     # {
     #     "coin": {"silver", "round"},
@@ -74,8 +61,9 @@ def compute_item_error_rate(pt: PreppedTransformer, args=None):
 
     top_k = 10
     object_results = {}
-    for object_ in dict.fromkeys(item["object"] for item in items):
-        print(f"Computing error rates for object: {object_}")
+    for object_ in item_attribute_values:  # noqa: PLC0206
+        if VERBOSE:
+            print(f"Computing error rates for object: {object_}")
         prompt_text = f"The {object_} is "
         prompt, prompt_text = build_prompt(
             pt.tokenizer, pt.token_ids, -1, prompt_text, pt.device
@@ -89,16 +77,18 @@ def compute_item_error_rate(pt: PreppedTransformer, args=None):
             item_attribute_values[object_],
             top_k_probs,
         )
-        print(
-            f"Correct probability for {object_}: "
-            f"{object_results[object_]['correct_probability']:.6f}"
-        )
-        print(
-            f"Minimum correct probability for {object_}: "
-            f"{object_results[object_]['minimum_correct_probability']:.6f}"
-        )
+        if VERBOSE:
+            print(
+                f"Correct probability for {object_}: "
+                f"{object_results[object_]['correct_probability']:.6f}"
+            )
+            print(
+                f"Minimum correct probability for {object_}: "
+                f"{object_results[object_]['minimum_correct_probability']:.6f}"
+            )
 
     return object_results
+
 
 def print_ranked_token_probs(top_k_probs):
     for rank, (token_id, token_text, prob) in enumerate(top_k_probs, start=1):
@@ -111,7 +101,21 @@ def print_ranked_token_probs(top_k_probs):
 def main():
     args = parse_args()
     pt: PreppedTransformer = prepare_transformer(args)
-    compute_item_error_rate(pt, args)
+    object_results = compute_item_error_rate(pt, args)
+    avg_correct_prob = (
+        sum(result["correct_probability"] for result in object_results.values())
+        / len(object_results)
+        if object_results
+        else 0
+    )
+    min_correct_prob = (
+        min(result["minimum_correct_probability"] for result in object_results.values())
+        if object_results
+        else 0
+    )
+
+    print(f"Average correct probability: {avg_correct_prob:.6f}")
+    print(f"Minimum correct probability: {min_correct_prob:.6f}")
 
 
 if __name__ == "__main__":
