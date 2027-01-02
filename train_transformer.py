@@ -6,6 +6,7 @@ Train a tiny causal decoder transformer using a JSON config file.
 import argparse
 import hashlib
 import json
+from pathlib import Path
 
 import torch
 from tokenizers import Tokenizer
@@ -21,7 +22,6 @@ from train_transformer_helpers import (
     apply_config_overrides,
     build_prompt,
     load_experiment_settings,
-    parse_override_value,
     save_checkpoint,
     save_generated_text,
     save_loss_history,
@@ -154,26 +154,27 @@ def print_training_summary(context: dict[str, object]) -> None:
     print(f"Config path: {context['config_path']}")
     if context["applied_overrides"]:
         print("Applied overrides:")
-        for key_path, value in context["applied_overrides"]:
+        for key_path, value in context["applied_overrides"]: # type: ignore
             print(f"  {key_path}={value}")
     print(f"Experiment directory: {context['experiment_dir']}")
     print(f"Run ID: {context['run_id']}")
-    print(f"Device: {settings.device}")
-    print(f"Seed: {settings.seed}")
-    print(f"Tokenizer type: {settings.tokenizer_type}")
-    print(f"Token count: {len(context['token_ids'])}")
+    print(f"Device: {settings.device}") # type: ignore
+    print(f"Seed: {settings.seed}") # type: ignore
+    print(f"Tokenizer type: {settings.tokenizer_type}") # type: ignore
+    print(f"Token count: {len(context['token_ids'])}") # type: ignore
     print(f"Vocab size: {context['vocab_size']}")
     print(
-        f"Model: layers={settings.model.n_layers}, heads={settings.model.n_heads}, "
-        f"embd={settings.model.n_embd}, mlp_multiplier={settings.model.mlp_multiplier}, "
-        f"block_size={settings.model.block_size}"
+        f"Model: layers={settings.model.n_layers}, heads={settings.model.n_heads}, " # type: ignore
+        f"embd={settings.model.n_embd}, mlp_multiplier={settings.model.mlp_multiplier}, " # type: ignore
+        f"block_size={settings.model.block_size}" # type: ignore
     )
 
 
 def run_training_loop(context: dict[str, object]) -> tuple[list[tuple[int, float]], float]:
+    """Run the training loop for the transformer model."""
     settings = context["settings"]
-    model = context["model"]
-    optimizer = context["optimizer"]
+    model: TinyTransformerLM = context["model"] # type: ignore
+    optimizer: torch.optim.Optimizer = context["optimizer"] # type: ignore
     token_ids = context["token_ids"]
     assert isinstance(token_ids, torch.Tensor)
 
@@ -181,12 +182,12 @@ def run_training_loop(context: dict[str, object]) -> tuple[list[tuple[int, float
     loss_points: list[tuple[int, float]] = []
     last_loss_value = float("nan")
 
-    for step in range(1, settings.training.train_steps + 1):
+    for step in range(1, settings.training.train_steps + 1): # type: ignore
         xb, yb = get_batch(
             data=token_ids,
-            block_size=settings.model.block_size,
-            batch_size=settings.training.batch_size,
-            device=settings.device,
+            block_size=settings.model.block_size, # type: ignore
+            batch_size=settings.training.batch_size, # type: ignore
+            device=settings.device, # type: ignore
         )
 
         _, loss = model(xb, yb)
@@ -197,7 +198,7 @@ def run_training_loop(context: dict[str, object]) -> tuple[list[tuple[int, float
         optimizer.step()
         last_loss_value = float(loss.item())
 
-        if step % settings.training.eval_interval == 0 or step == 1 or step == settings.training.train_steps:
+        if step % settings.training.eval_interval == 0 or step == 1 or step == settings.training.train_steps: # type: ignore
             loss_points.append((step, last_loss_value))
             print(f"step {step:4d} | loss {last_loss_value:.4f}")
 
@@ -205,10 +206,11 @@ def run_training_loop(context: dict[str, object]) -> tuple[list[tuple[int, float
 
 
 def preview_generation(context: dict[str, object]) -> tuple[str, str]:
+    """Generate a preview of text from the trained model."""
     settings = context["settings"]
-    model = context["model"]
-    tokenizer = context["tokenizer"]
-    token_ids = context["token_ids"]
+    model: TinyTransformerLM = context["model"] # type: ignore
+    tokenizer: Tokenizer = context["tokenizer"] # type: ignore
+    token_ids: torch.Tensor = context["token_ids"] # type: ignore
     assert isinstance(token_ids, torch.Tensor)
 
     model.eval()
@@ -216,12 +218,12 @@ def preview_generation(context: dict[str, object]) -> tuple[str, str]:
         prompt, prompt_text = build_prompt(
             tokenizer=tokenizer,
             token_ids=token_ids,
-            prompt_length=settings.generation.prompt_length,
-            prompt_text=settings.generation.prompt_text,
-            device=settings.device,
+            prompt_length=settings.generation.prompt_length, # type: ignore
+            prompt_text=settings.generation.prompt_text, # type: ignore
+            device=settings.device, # type: ignore
         )
         generated = model.generate(
-            prompt, max_new_tokens=settings.generation.max_new_tokens)
+            prompt, max_new_tokens=settings.generation.max_new_tokens) # type: ignore
         generated_ids = generated[0].tolist()
         generated_text = tokenizer.decode(
             generated_ids, skip_special_tokens=False)
@@ -236,42 +238,43 @@ def save_run_outputs(
     loss_points: list[tuple[int, float]],
     last_loss_value: float,
 ) -> None:
+    """Save the outputs of the training run, including generated text, loss history, and model checkpoint."""
     settings = context["settings"]
-    config = context["config"]
-    model = context["model"]
-    optimizer = context["optimizer"]
-    experiment_dir = context["experiment_dir"]
+    config: dict[str, object] = context["config"] # type: ignore
+    model: TinyTransformerLM = context["model"] # type: ignore
+    optimizer: torch.optim.Optimizer = context["optimizer"] # type: ignore
+    experiment_dir: Path = context["experiment_dir"] # type: ignore
     run_id = context["run_id"]
     vocab_size = context["vocab_size"]
 
     checkpoint_path = experiment_dir / f"model-{run_id}.pt"
     save_config_copy(config, experiment_dir / f"config-{run_id}.json")
 
-    if settings.output.save_generated_text:
+    if settings.output.save_generated_text: # type: ignore
         save_generated_text(
             output_path=experiment_dir / f"generated-{run_id}.txt",
             checkpoint_path=checkpoint_path,
-            device=settings.device,
-            tokenizer_type=settings.tokenizer_type,
+            device=settings.device, # type: ignore
+            tokenizer_type=settings.tokenizer_type, # type: ignore
             prompt_text=prompt_text,
             generated_text=generated_text,
         )
 
-    if settings.output.save_loss_history:
+    if settings.output.save_loss_history: # type: ignore
         save_loss_history(experiment_dir / f"loss_history-{run_id}.csv", loss_points)
 
-    if settings.output.save_model:
+    if settings.output.save_model: # type: ignore
         save_checkpoint(
             model=model,
             optimizer=optimizer,
             checkpoint_path=checkpoint_path,
             config=config,
-            tokenizer_type=settings.tokenizer_type,
-            vocab_size=vocab_size,
-            train_steps=settings.training.train_steps,
+            tokenizer_type=settings.tokenizer_type, # type: ignore
+            vocab_size=vocab_size, # type: ignore
+            train_steps=settings.training.train_steps, # type: ignore
             final_loss=last_loss_value,
-            tokenizer=context["tokenizer"],
-            token_ids=context["token_ids"],
+            tokenizer=context["tokenizer"], # type: ignore
+            token_ids=context["token_ids"], # type: ignore
         )
         print(f"Saved model checkpoint: {checkpoint_path}")
 

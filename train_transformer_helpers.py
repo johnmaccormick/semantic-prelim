@@ -115,7 +115,7 @@ def apply_config_overrides(config: dict[str, Any],
                 target[key] = {}
                 existing = target[key]
             if not isinstance(existing, dict):
-                raise ValueError(
+                raise ValueError(  # noqa: TRY004
                     f"Override path '{key_path}' conflicts with non-dict key '{key}'."
                 )
             target = existing

@@ -14,6 +14,9 @@ class TransformerBlock(nn.Module):
     normalization and followed by a residual connection. A Transformer block is
     also known as an attention layer."""
 
+    # A buffer that stores the causal mask for attention, preventing tokens from attending to future tokens. We declare it here to help the type checker. It will be initialized in the constructor via register_buffer, which is the correct way to handle non-parameter tensors in PyTorch modules.
+    causal_mask: torch.Tensor   
+
     def __init__(
         self,
         n_embd: int,

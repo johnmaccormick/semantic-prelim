@@ -6,25 +6,23 @@ from __future__ import annotations
 import argparse
 
 import torch
-from tokenizers import Tokenizer
 
 from config_utils import add_checkpoint_argument, add_experiment_argument, new_run_id
 from generate_text_helpers import (
     DEFAULT_MAX_NEW_TOKENS,
     PreppedTransformer,
-    get_first_token_top_probabilities,
+    get_next_token_top_probabilities,
     prepare_transformer,
 )
-from train_transformer_helpers import build_prompt, save_generated_text
-
+from train_transformer_helpers import save_generated_text
 
 
 def generate_text_from_prompt(args, model, tokenizer, prompt, max_new_tokens):
     """Generate text from a prompt using the given model and tokenizer."""
     with torch.no_grad():
-        first_token_top10 = None
+        next_token_top10 = None
         if args.show_first_token_top10 and max_new_tokens > 0:
-            first_token_top10 = get_first_token_top_probabilities(
+            next_token_top10 = get_next_token_top_probabilities(
                 model, tokenizer, prompt, top_k=10
             )
 
@@ -38,7 +36,7 @@ def generate_text_from_prompt(args, model, tokenizer, prompt, max_new_tokens):
                 tokenizer.decode([tid], skip_special_tokens=False)
                 for tid in generated_ids
             )
-    return generated_text, first_token_top10
+    return generated_text, next_token_top10
 
 
 
@@ -52,7 +50,7 @@ def save_and_report_generation(
     tokenizer_type,
     prompt_text,
     generated_text,
-    first_token_top10,
+    next_token_top10,
 ):
     """Save the generated text and report the generation results."""
     # Print summary
@@ -60,9 +58,9 @@ def save_and_report_generation(
     print(f"Device: {device}")
     print(f"Tokenizer type: {tokenizer_type}")
     print(f"Prompt (first 100 chars): {prompt_text[:100]}")
-    if first_token_top10:
+    if next_token_top10:
         print("\nTop 10 next-token probabilities for the first generated token:")
-        for rank, (token_id, token_text, prob) in enumerate(first_token_top10, start=1):
+        for rank, (token_id, token_text, prob) in enumerate(next_token_top10, start=1):
             token_display = repr(token_text)
             print(
                 f"{rank:2d}. id={token_id:<6d} prob={prob:.6f} ({prob * 100:6.2f}%) token={token_display}"
@@ -117,7 +115,7 @@ def parse_args():
     )
     parser.add_argument(
         "-S",
-        "--show-first-token-top10",
+        "--show-next-token-top10",
         action="store_true",
         help="Print the top 10 token probabilities for the first generated token.",
     )
@@ -132,7 +130,7 @@ def main() -> None:
 
     pt: PreppedTransformer = prepare_transformer(args)
 
-    generated_text, first_token_top10 = generate_text_from_prompt(
+    generated_text, next_token_top10 = generate_text_from_prompt(
         args, pt.model, pt.tokenizer, pt.prompt, pt.max_new_tokens
     )
 
@@ -143,7 +141,7 @@ def main() -> None:
         pt.tokenizer_type,
         pt.prompt_text,
         generated_text,
-        first_token_top10,
+        next_token_top10,
     )
 
 

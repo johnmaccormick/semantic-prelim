@@ -12,7 +12,7 @@ from tokenizers import Regex, Tokenizer, decoders, models, pre_tokenizers, train
 
 from config_utils import add_experiment_argument, load_config
 
-TARGET_VOCAB_SIZE = 64
+DEFAULT_VOCAB_SIZE = 64
 
 
 def parse_args() -> argparse.Namespace:
@@ -21,13 +21,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "-v", "--target-vocab-size",
         type=int,
-        default=TARGET_VOCAB_SIZE,
-        help=f"Target vocabulary size for BPE tokenizer. Default: {TARGET_VOCAB_SIZE}",
+        default=DEFAULT_VOCAB_SIZE,
+        help=f"Target vocabulary size for BPE tokenizer. Default: {DEFAULT_VOCAB_SIZE}",
     )
     return parser.parse_args()
 
 
 def build_simple_words_tokenizer(stream_text: str) -> Tokenizer:
+    """Build a simple word-level tokenizer from the given stream of text."""
     vocab = {
         "[PAD]": 0,
         "[UNK]": 1,
@@ -51,6 +52,7 @@ def build_simple_words_tokenizer(stream_text: str) -> Tokenizer:
 
 
 def build_bpe_tokenizer(input_path: Path, target_vocab_size: int) -> tuple[Tokenizer, int]:
+    """Build a BPE tokenizer from the given input file."""
     tokenizer = Tokenizer(models.BPE(unk_token="[UNK]"))
     tokenizer.pre_tokenizer = pre_tokenizers.Split(
         pattern=Regex(r"( |\.|\n)"),

@@ -10,7 +10,6 @@ from pathlib import Path
 import torch
 
 
-
 def resolve_device(device_setting: str | None) -> str:
     """Resolve the device to use for training."""
     if device_setting is None:

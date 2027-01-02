@@ -11,7 +11,7 @@ from config_utils import (
 )
 from generate_text_helpers import (
     PreppedTransformer,
-    get_first_token_top_probabilities,
+    get_next_token_top_probabilities,
     prepare_transformer,
 )
 from item_data_utils import (
@@ -71,7 +71,7 @@ def compute_correctness_probs(pt: PreppedTransformer, args=None):
             pt.tokenizer, pt.token_ids, -1, prompt_text, pt.device
         )
         with torch.no_grad():
-            top_k_probs = get_first_token_top_probabilities(
+            top_k_probs = get_next_token_top_probabilities(
                 pt.model, pt.tokenizer, prompt, top_k=top_k
             )
 

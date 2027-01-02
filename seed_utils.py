@@ -17,7 +17,7 @@ def get_seed(default: int = DEFAULT_SEED) -> int:
     return int(raw_value)
 
 
-def seed_everything(seed: Optional[int] = None) -> int:
+def seed_everything(seed: int | None = None) -> int:
     """Set the random seed for all relevant libraries."""
     resolved_seed = get_seed() if seed is None else seed
     os.environ["PYTHONHASHSEED"] = str(resolved_seed)
@@ -30,10 +30,19 @@ def seed_everything(seed: Optional[int] = None) -> int:
     except ImportError:
         pass
 
+    try:
+        import torch
+
+        torch.manual_seed(resolved_seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(resolved_seed)
+    except ImportError:
+        pass
+
     return resolved_seed
 
 
-def make_rng(seed: Optional[int] = None) -> random.Random:
+def make_rng(seed: int | None = None) -> random.Random:
     """Create a new random number generator with a specific seed."""
     resolved_seed = get_seed() if seed is None else seed
     return random.Random(resolved_seed)
