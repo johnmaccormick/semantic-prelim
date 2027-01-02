@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import struct
+
 from tokenizers import Tokenizer
 
 from config_utils import add_experiment_argument, load_config
@@ -46,11 +47,8 @@ def main() -> None:
     token_ids = encoded.ids
 
     vocab_size = tokenizer.get_vocab_size()
-    dtype_name, pack_fmt = choose_dtype(vocab_size)
-
-    with output_bin_path.open("wb") as f:
-        for token_id in token_ids:
-            f.write(struct.pack(pack_fmt, token_id))
+    
+    dtype_name, pack_fmt = serialize_token_ids(output_bin_path, token_ids, vocab_size)
 
     preview_tokens = min(80, len(token_ids))
     prefix_ids = token_ids[:preview_tokens]
@@ -101,6 +99,14 @@ def main() -> None:
     print(f"Wrote: {output_bin_path}")
     print(f"Wrote: {output_meta_path}")
     print(f"Wrote: {sanity_report_path}")
+
+def serialize_token_ids(output_bin_path, token_ids, vocab_size):
+    """Serialize token IDs to a binary file with the appropriate data type."""
+    dtype_name, pack_fmt = choose_dtype(vocab_size)
+    with output_bin_path.open("wb") as f:
+        for token_id in token_ids:
+            f.write(struct.pack(pack_fmt, token_id))
+    return dtype_name,pack_fmt
 
 
 if __name__ == "__main__":

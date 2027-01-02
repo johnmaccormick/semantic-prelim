@@ -1,4 +1,5 @@
 # Authored by John MacCormick with assistance from GitHub Copilot. (c) 2027 MIT License.
+"""Compute the correctness probabilities for each object in the experiment."""
 import argparse
 
 import torch
@@ -23,7 +24,6 @@ VERBOSE = False
 
 
 def parse_args():
-    """Parse command line arguments."""
     parser = argparse.ArgumentParser(
         description="Generate text from a saved tiny transformer checkpoint."
     )
@@ -32,7 +32,8 @@ def parse_args():
     return parser.parse_args()
 
 
-def compute_item_correctness_prob(pt: PreppedTransformer, args=None):
+def compute_correctness_probs(pt: PreppedTransformer, args=None):
+    """Compute the correctness probabilities for each object in the experiment."""
     if args is None:
         args = parse_args()
     experiment_dir = args.experiment_dir.resolve()
@@ -91,6 +92,7 @@ def compute_item_correctness_prob(pt: PreppedTransformer, args=None):
     return object_results
 
 
+# For debugging
 def print_ranked_token_probs(top_k_probs):
     for rank, (token_id, token_text, prob) in enumerate(top_k_probs, start=1):
         token_display = repr(token_text)
@@ -102,7 +104,7 @@ def print_ranked_token_probs(top_k_probs):
 def main():
     args = parse_args()
     pt: PreppedTransformer = prepare_transformer(args)
-    object_results = compute_item_correctness_prob(pt, args)
+    object_results = compute_correctness_probs(pt, args)
     avg_correct_prob = (
         sum(result["correct_probability"] for result in object_results.values())
         / len(object_results)

@@ -57,6 +57,7 @@ def run_pipeline(experiment_dir: Path) -> None:
 
 
 def evaluate_checkpoint(experiment_dir: Path, checkpoint: Path):
+    """Evaluate the given checkpoint and return a dictionary of object results."""
     import compute_correctness_prob
     from generate_text_helpers import prepare_transformer
 
@@ -67,7 +68,7 @@ def evaluate_checkpoint(experiment_dir: Path, checkpoint: Path):
         device=None,
     )
     pt = prepare_transformer(args)
-    return compute_correctness_prob.compute_item_correctness_prob(pt, args)
+    return compute_correctness_prob.compute_correctness_probs(pt, args)
 
 
 def average_object_probability(object_results: dict[str, dict[str, float]]) -> float:
@@ -79,20 +80,21 @@ def average_object_probability(object_results: dict[str, dict[str, float]]) -> f
 
 
 def summarize_runs(run_results: list[dict[str, object]]) -> dict[str, object]:
+    """Summarize the results of multiple runs with different seeds."""
     averages = [
-        float(run["average_correct_probability"])
+        float(run["average_correct_probability"]) # type: ignore
         for run in run_results
     ]
 
     object_names = {
         object_name
         for run in run_results
-        for object_name in run["object_results"]
+        for object_name in run["object_results"] # type: ignore
     }
     object_averages = {}
     for object_name in sorted(object_names):
         probabilities = [
-            float(run["object_results"][object_name]["correct_probability"])
+            float(run["object_results"][object_name]["correct_probability"]) # type: ignore
             for run in run_results
             if object_name in run["object_results"]
         ]
@@ -112,11 +114,12 @@ def summarize_runs(run_results: list[dict[str, object]]) -> dict[str, object]:
 
 
 def write_results(experiment_dir: Path, summary: dict[str, object]) -> None:
+    """Write the results to JSON and CSV files."""
     json_path = experiment_dir / "seed_variability_results.json"
     json_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 
     csv_path = experiment_dir / "seed_variability_results.csv"
-    object_names = sorted(summary["object_average_correct_probabilities"])
+    object_names = sorted(summary["object_average_correct_probabilities"]) # type: ignore
     fieldnames = ["seed", "average_correct_probability"] + [
         f"{object_name}_correct_probability"
         for object_name in object_names
@@ -124,7 +127,7 @@ def write_results(experiment_dir: Path, summary: dict[str, object]) -> None:
     with csv_path.open("w", encoding="utf-8", newline="") as file_obj:
         writer = csv.DictWriter(file_obj, fieldnames=fieldnames)
         writer.writeheader()
-        for run in summary["runs"]:
+        for run in summary["runs"]: # type: ignore
             row = {
                 "seed": run["seed"],
                 "average_correct_probability": run["average_correct_probability"],
